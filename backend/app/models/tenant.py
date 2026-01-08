@@ -3,16 +3,11 @@
 Cada tenant representa un negocio independiente con su propia base de datos.
 La URL de la DB se almacena aquí y se usa para conectarse dinámicamente.
 """
-from datetime import datetime
-from typing import Optional
 
-from sqlalchemy import Boolean
-from sqlalchemy import DateTime
-from sqlalchemy import func
-from sqlalchemy import String
-from sqlalchemy import Text
-from sqlalchemy.orm import Mapped
-from sqlalchemy.orm import mapped_column
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
 
@@ -33,7 +28,7 @@ class Tenant(Base):
     nombre: Mapped[str] = mapped_column(String(200), nullable=False)
 
     # URL de conexión a la DB del tenant
-    # Ej: "sqlite:///./tenants/tenant_1.db" o "postgresql://user:pass@host/db"
+    # Ej: "sqlite:///./tenants/tenant_1.db" o "postgresql://host/db"
     db_url: Mapped[str] = mapped_column(Text, nullable=False)
 
     # Estado del tenant

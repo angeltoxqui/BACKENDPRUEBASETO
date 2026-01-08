@@ -1,0 +1,11 @@
+# Bandit config
+# - Excluye tests (usan assert a propósito)
+# - Excluye entornos virtuales
+# - Mantiene el scan en código de aplicación
+
+exclude_dirs:
+  - .venv
+  - venv
+  - backend/tests
+
+# B101 (assert_used) es normal en tests; como tests están excluidos, no hace falta skip global.

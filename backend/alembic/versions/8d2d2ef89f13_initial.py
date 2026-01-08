@@ -3,8 +3,9 @@ Revision ID: 8d2d2ef89f13
 Revises: None
 Create Date: 2026-01-03 18:43:22.797466
 """
+
 import sqlalchemy as sa
-from alembic import op
+from alembic import op  # type: ignore[attr-defined]
 
 # revision identifiers, used by Alembic.
 revision = "8d2d2ef89f13"

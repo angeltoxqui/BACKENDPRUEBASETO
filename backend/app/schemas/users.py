@@ -3,10 +3,8 @@
 Contiene payloads para crear usuarios, respuestas serializables desde ORM
 y el request de login. Documentado con docstrings por clase.
 """
-from typing import Optional
 
-from pydantic import BaseModel
-from pydantic import ConfigDict
+from pydantic import BaseModel, ConfigDict
 
 
 class UsuarioCreate(BaseModel):

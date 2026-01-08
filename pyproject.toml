@@ -23,3 +23,9 @@ dependencies = [
 dev = [
     "pytest>=9.0.2",
 ]
+
+[tool.mypy]
+python_version = "3.13"
+mypy_path = "backend"
+show_error_codes = true
+explicit_package_bases = true

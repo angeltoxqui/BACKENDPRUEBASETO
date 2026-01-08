@@ -4,14 +4,14 @@ Arquitectura:
 - Master DB: contiene superadmins y tenants (metadatos)
 - Tenant DBs: cada negocio tiene su propia DB con usuarios, productos, etc.
 """
-from functools import lru_cache
+
 from collections.abc import Generator
+from functools import lru_cache
 
 from app.core.config import get_settings
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 settings_db = get_settings()
 

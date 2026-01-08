@@ -1,18 +1,13 @@
-from typing import List
-
 from app.database import get_db
-from app.models.inventory import Insumo
-from app.models.inventory import Producto
-from app.models.inventory import Receta
-from app.models.inventory import RecetaInsumo
-from app.schemas.inventory import InsumoCreate
-from app.schemas.inventory import InsumoResp
-from app.schemas.inventory import ProductoCreate
-from app.schemas.inventory import ProductoResp
-from app.schemas.inventory import ProductoUpdate
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import HTTPException
+from app.models.inventory import Insumo, Producto, Receta, RecetaInsumo
+from app.schemas.inventory import (
+    InsumoCreate,
+    InsumoResp,
+    ProductoCreate,
+    ProductoResp,
+    ProductoUpdate,
+)
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 router = APIRouter()

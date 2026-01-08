@@ -14,15 +14,12 @@ Notas:
 - Se usa la sintaxis SQLAlchemy 2.0 (`Mapped[...]` + `mapped_column(...)`).
     Los comentarios en cada campo explican la intención y restricciones.
 """
+
 from datetime import datetime
-from typing import Optional
 
 from app.models.base import Base  # referencia a la base declarativa del proyecto
-from sqlalchemy import DateTime
-from sqlalchemy import func
-from sqlalchemy import String
-from sqlalchemy.orm import Mapped
-from sqlalchemy.orm import mapped_column
+from sqlalchemy import DateTime, String, func
+from sqlalchemy.orm import Mapped, mapped_column
 
 
 class Usuario(Base):

@@ -1,9 +1,6 @@
 from functools import lru_cache
-from typing import List
-from typing import Optional
 
-from pydantic_settings import BaseSettings
-from pydantic_settings import SettingsConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -48,7 +45,7 @@ class Settings(BaseSettings):
 # para que usamos este decorador
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings()  # type: ignore[call-arg]
 
 
 # probar: python -c "from app.core.config import get_settings; print(get_settings().DATABASE_URL)"

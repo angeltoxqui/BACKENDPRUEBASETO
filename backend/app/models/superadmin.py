@@ -5,15 +5,11 @@ Los superadmins son usuarios globales que pueden:
 - Asignar URLs de DB a cada tenant
 - Crear admins de tienda
 """
-from datetime import datetime
-from typing import Optional
 
-from sqlalchemy import Boolean
-from sqlalchemy import DateTime
-from sqlalchemy import func
-from sqlalchemy import String
-from sqlalchemy.orm import Mapped
-from sqlalchemy.orm import mapped_column
+from datetime import datetime
+
+from sqlalchemy import Boolean, DateTime, String, func
+from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
 

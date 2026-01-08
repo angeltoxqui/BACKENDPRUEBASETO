@@ -1,119 +1,33 @@
-# Configuración recomendada de pre-commit para el backend
-# Reemplaza los valores de `rev` por versiones estables y corre `pre-commit autoupdate`.
+minimum_pre_commit_version: '3.0.0'
+default_language_version:
+  python: python3
 
 repos:
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0  # utilidades generales; actualizar con pre-commit autoupdate
-    hooks:
-      # Evita añadir archivos muy grandes accidentalmente
-      - id: check-added-large-files
-        args: ['--maxkb=750']
+- repo: https://github.com/psf/black
+  rev: 25.12.0
+  hooks:
+  - id: black
+    args: ["--line-length=88"]
 
-      # Verifica sintaxis TOML (pyproject.toml, etc.)
-      - id: check-toml
+- repo: https://github.com/charliermarsh/ruff-pre-commit
+  rev: v0.14.10
+  hooks:
+  - id: ruff
+    args: ["--fix"]
 
-      # Valida YAML; NO usar --unsafe salvo que sea imprescindible
-      - id: check-yaml
+- repo: https://github.com/pre-commit/mirrors-mypy
+  rev: v1.19.1
+  hooks:
+  - id: mypy
+    stages: [pre-push]   # opcional: ejecutarlo en pre-push o CI
 
-      # Corrige/garantiza newline al final de archivo
-      - id: end-of-file-fixer
+- repo: https://github.com/Yelp/detect-secrets
+  rev: v1.5.0
+  hooks:
+  - id: detect-secrets
 
-      # Elimina espacios en blanco finales
-      - id: trailing-whitespace
-
-      # Detecta conflictos de merge sin resolver
-      - id: check-merge-conflict
-
-  - repo: https://github.com/psf/black
-    rev: 25.12.0  # formateador dedicado; fija una versión y actualizar periódicamente
-    hooks:
-      # Formatea código según Black. Usamos Black como formatter principal.
-      - id: black
-        args: ["--line-length=88"]
-
-  - repo: https://github.com/charliermarsh/ruff-pre-commit
-    rev: v0.14.10  # reemplazar por la versión estable de ruff (usar pre-commit autoupdate)
-    hooks:
-      # Ruff actúa como linter rápido y puede autoarreglar muchos errores.
-      # Aquí pedimos que aplique fixes automáticos cuando sea posible.
-      - id: ruff
-        args: ["--fix"]
-
-  - repo: https://github.com/pre-commit/mirrors-isort
-    rev: 'v5.10.1'  # ordena imports; opcional si Ruff ya maneja isort en tu configuración
-    hooks:
-      # Agrupa y ordena imports de manera consistente
-      - id: isort
-        args: ["--profile", "black"]
-
-  - repo: https://github.com/asottile/reorder-python-imports
-    rev: v3.16.0
-    hooks:
-      # Alternativa / complemento a isort basada en AST (preserva comentarios)
-      - id: reorder-python-imports
-        # limitar a .py para seguridad
-        files: \.py$
-
-  - repo: https://github.com/asottile/pyupgrade
-    rev: v3.21.2
-    hooks:
-      # Moderniza la sintaxis Python (f-strings, typing moderno, etc.)
-      - id: pyupgrade
-        args: ["--py310-plus"]
-
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.19.1
-    hooks:
-      # Comprobador de tipos (útil si usas anotaciones); requiere configuración de mypy
-      - id: mypy
-        args: ["--install-types", "--non-interactive"]
-
-  - repo: https://github.com/Yelp/detect-secrets
-    rev: v1.5.0
-    hooks:
-      # Escanea secretos (API keys, tokens) en los cambios
-      - id: detect-secrets
-
-
-  - repo: https://github.com/PyCQA/bandit
-    rev: 1.9.2  # revisar versión; Bandit detecta patrones inseguros en código Python
-    hooks:
-      - id: bandit
-        args: ["-r", "."]
-
-  # ============================================================================
-  # 🛡️ SEGURIDAD - Detección de Secretos (GitGuardian)
-  # ============================================================================
-  # Detecta credenciales hardcodeadas: API keys, tokens, contraseñas, etc
-  # ✅ Ya estás logueado: ggshield auth status
-  # Variables de entorno: GITGUARDIAN_API_KEY (se lee automáticamente desde .env)
-  - repo: https://github.com/gitguardian/ggshield
-    rev: v1.45.0
-    hooks:
-      - id: ggshield
-        stages: [pre-commit]
-        language_version: python3
-        # Excluir archivos conocidos que NO son código
-        exclude: |
-          (?x)^(
-              \.git/.*|
-              docs/.*|
-              htmlcov/.*|
-              \.venv/.*|
-              venv/.*
-          )$
-
-
-
-
-
-# Notas:
-# - Usamos hooks oficiales (repo:) en lugar de hooks locales para reproducibilidad.
-# - Elegimos Black como formateador principal y Ruff como linter/auto-fixer.
-# - isort/reorder-python-imports son opcionales: mantener uno evita conflictos.
-# - pyupgrade complementa a Ruff al modernizar sintaxis automáticamente.
-# - mypy y bandit son complementos de verificación (tipos y seguridad).
-# - Después de añadir este archivo:
-#     1) Ejecuta `pre-commit install --install-hooks`
-#     2) Ejecuta `pre-commit run --all-files` para limpiar el repo.
-# - Ejecuta `pre-commit autoupdate` periódicamente para obtener versiones seguras.
+- repo: https://github.com/gitguardian/ggshield
+  rev: v1.45.0
+  hooks:
+  - id: ggshield
+    stages: [pre-commit]

@@ -9,36 +9,24 @@ Endpoints:
 - DELETE /superadmin/tenants/{slug} - Eliminar tenant
 - POST /superadmin/tenants/{slug}/init-db - Inicializar DB del tenant
 """
-from datetime import datetime
-from datetime import timedelta
-from datetime import timezone
+
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
-from typing import List
 
 import jwt
 from app.core.config import get_settings
 from app.database import get_master_db
-from app.models import inventory
-from app.models import tables
-from app.models import users
 from app.models.base import Base
 from app.models.superadmin import SuperAdmin
 from app.models.tenant import Tenant
-from app.schemas.superadmin import SuperAdminLoginReq
-from app.schemas.superadmin import SuperAdminLoginResp
-from app.schemas.tenant import TenantCreate
-from app.schemas.tenant import TenantListResp
-from app.schemas.tenant import TenantResp
-from app.schemas.tenant import TenantUpdate
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import status
-from fastapi.security import HTTPAuthorizationCredentials
-from fastapi.security import HTTPBearer
+from app.schemas.superadmin import SuperAdminLoginReq, SuperAdminLoginResp
+from app.schemas.tenant import TenantCreate, TenantListResp, TenantResp, TenantUpdate
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+
 # Importar Base y todos los modelos del tenant para crear tablas
 
 router = APIRouter(prefix="/superadmin", tags=["superadmin"])

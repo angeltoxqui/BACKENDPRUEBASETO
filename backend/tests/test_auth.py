@@ -1,12 +1,19 @@
 def test_login_invalid_credentials_returns_401(client):
-    r = client.post("/api/v1/auth/login", json={"username": "nope", "password": "nope"})
+    r = client.post(
+        "/api/v1/auth/login",
+        json={"username": "nope", "password": "nope"},  # pragma: allowlist secret
+    )
     assert r.status_code == 401
 
 
 def test_register_stub_returns_501(client):
     r = client.post(
         "/api/v1/auth/register",
-        json={"username": "demo", "password": "secret", "rol": "cajero"},
+        json={
+            "username": "demo",
+            "password": "demo-password",  # pragma: allowlist secret
+            "rol": "cajero",
+        },
     )
     assert r.status_code == 501
 

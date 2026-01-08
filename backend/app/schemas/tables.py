@@ -4,13 +4,10 @@ Documentación y modelos para intercambio con la API. Los `*Resp`
 están configurados con `ConfigDict(from_attributes=True)` para poder
 serializar directamente desde instancias ORM.
 """
-from datetime import datetime
-from typing import List
-from typing import Optional
 
-from pydantic import BaseModel
-from pydantic import ConfigDict
-from pydantic import Field
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class MesaBase(BaseModel):

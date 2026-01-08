@@ -1,16 +1,11 @@
 """Modelos de inventario y recetas (SQLAlchemy 2.0 style)."""
+
 from decimal import Decimal
-from typing import List
-from typing import Optional
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from app.models.base import Base
-from sqlalchemy import ForeignKey
-from sqlalchemy import Numeric
-from sqlalchemy import String
-from sqlalchemy.orm import Mapped
-from sqlalchemy.orm import mapped_column
-from sqlalchemy.orm import relationship
+from sqlalchemy import ForeignKey, Numeric, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 if TYPE_CHECKING:  # evita ciclos en tiempo de import
     from app.models.tables import DetalleOrden

@@ -21,7 +21,7 @@ def _test_env():
     This runs before importing the FastAPI app in fixtures.
     """
 
-    os.environ.setdefault("SECRET_KEY", "test-secret")
+    os.environ.setdefault("SECRET_KEY", "test-key")
     os.environ.setdefault("ALGORITHM", "HS256")
 
     # Use a local sqlite DB file for stable connections across requests.
@@ -141,7 +141,10 @@ def superadmin_token(client):
     """Get a valid superadmin JWT token for authenticated requests."""
     resp = client.post(
         "/api/v1/superadmin/auth/login",
-        json={"username": "testadmin", "password": "testpass123"},
+        json={
+            "username": "testadmin",
+            "password": "testpass123",  # pragma: allowlist secret
+        },
     )
     assert resp.status_code == 200, f"SuperAdmin login failed: {resp.text}"
     return resp.json()["access_token"]

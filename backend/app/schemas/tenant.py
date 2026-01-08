@@ -1,10 +1,8 @@
 """Schemas Pydantic para Tenant (negocio/tienda)."""
-from datetime import datetime
-from typing import Optional
 
-from pydantic import BaseModel
-from pydantic import EmailStr
-from pydantic import Field
+from datetime import datetime
+
+from pydantic import BaseModel, EmailStr, Field
 
 
 class TenantCreate(BaseModel):

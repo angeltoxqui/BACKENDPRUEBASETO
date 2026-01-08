@@ -1,16 +1,10 @@
 from decimal import Decimal
-from typing import Optional
 
 from app.database import get_db
 from app.models.inventory import Producto
-from app.models.tables import DetalleOrden
-from app.models.tables import Mesa
-from app.models.tables import Orden
+from app.models.tables import DetalleOrden, Mesa, Orden
 from app.schemas.inventory import AgregarProductoReq
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 router = APIRouter()

@@ -4,14 +4,11 @@
 # module handles operations such as creating a new user, listing all users, and deleting a user based
 # on certain conditions.
 """
-from typing import List
 
 from app.database import get_db
 from app.models.users import Usuario
-from app.schemas.users import UsuarioCreate
-from app.schemas.users import UsuarioResp
-from fastapi import APIRouter
-from fastapi import Depends
+from app.schemas.users import UsuarioCreate, UsuarioResp
+from fastapi import APIRouter, Depends
 from fastapi import HTTPException as httpexception
 from fastapi import status
 from sqlalchemy.orm import Session

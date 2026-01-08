@@ -4,12 +4,8 @@ Los productos pueden contener una lista de ingredientes (referencias a
 insumos con cantidad requerida). Usamos Pydantic v2 (`ConfigDict`) para
 las respuestas que se construyen desde ORM.
 """
-from typing import List
-from typing import Optional
 
-from pydantic import BaseModel
-from pydantic import ConfigDict
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .inventory import IngredienteReceta
 

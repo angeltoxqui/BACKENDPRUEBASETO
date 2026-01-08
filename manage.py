@@ -28,9 +28,9 @@ def cmd_imports(_: argparse.Namespace) -> int:
     _add_backend_to_path()
 
     try:
-        import backend.main as _backend_main  # noqa: F401
+        import main as _main  # noqa: F401
     except Exception as exc:
-        print("IMPORT CHECK FAIL: backend import\n", exc)
+        print("IMPORT CHECK FAIL: backend/main.py import\n", exc)
         return 1
 
     required = [

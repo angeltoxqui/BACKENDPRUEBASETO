@@ -3,10 +3,30 @@
 Este módulo permite importar esquemas con rutas limpias, por ejemplo:
 `from app.schemas import ProductoCreate`.
 """
-from .inventory import *
-from .products import *
-from .tables import *
-from .users import *
+
+from .inventory import (
+    AgregarIngredienteReq,
+    AgregarInsumoReq,
+    AgregarProductoReq,
+    IngredienteCreate,
+    IngredienteReceta,
+    IngredienteUpdate,
+    InsumoCreate,
+    InsumoResp,
+    InsumoUpdate,
+    ProductoCreate,
+    ProductoResp,
+    ProductoUpdate,
+)
+from .tables import (
+    DetalleOrdenCreate,
+    DetalleOrdenResp,
+    MesaCreate,
+    MesaResp,
+    OrdenCreate,
+    OrdenResp,
+)
+from .users import LoginReq, UsuarioCreate, UsuarioResp, UsuarioUpdate
 
 __all__ = [
     # inventory

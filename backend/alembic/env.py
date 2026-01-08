@@ -2,9 +2,8 @@ import os
 import sys
 from logging.config import fileConfig
 
-from alembic import context
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
+from alembic import context  # type: ignore[attr-defined]
+from sqlalchemy import engine_from_config, pool
 
 # make app importable
 project_root = os.path.dirname(os.path.dirname(__file__))
@@ -19,7 +18,8 @@ if os.path.isdir(backend_path):
 config = context.config
 
 # Interpret the config file for Python logging.
-fileConfig(config.config_file_name)
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
 
 # Import the metadata from the project's models
 target_metadata = None
@@ -29,13 +29,7 @@ try:
 
     target_metadata = Base.metadata
 except Exception:
-    try:
-        # fallback: import using explicit backend package path
-        from backend.app.models.base import Base
-
-        target_metadata = Base.metadata
-    except Exception:
-        target_metadata = None
+    target_metadata = None
 
 # Override sqlalchemy.url with env var if present
 db_url = (

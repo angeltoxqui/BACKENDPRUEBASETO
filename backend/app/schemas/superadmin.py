@@ -1,10 +1,8 @@
 """Schemas Pydantic para SuperAdmin y autenticación."""
-from datetime import datetime
-from typing import Optional
 
-from pydantic import BaseModel
-from pydantic import EmailStr
-from pydantic import Field
+from datetime import datetime
+
+from pydantic import BaseModel, EmailStr, Field
 
 
 # --- Auth ---

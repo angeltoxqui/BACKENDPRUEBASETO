@@ -1,11 +1,10 @@
+from decimal import Decimal
+
 from app.database import get_db
 from app.models.tables import Orden
 from app.models.users import Cliente
 from app.schemas.pay import PagoReq
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/billing")
@@ -15,8 +14,8 @@ BAD_REQUEST = status.HTTP_400_BAD_REQUEST
 
 @router.post("/orders/{order_id}/pay")
 def pay_order(order_id: int, data: PagoReq, db: Session = Depends(get_db)):
-    order: Orden = db.query(Orden).filter(Orden.id == order_id).first()
-    if not order or order.estado == "pagada":
+    order = db.query(Orden).filter(Orden.id == order_id).first()
+    if order is None or order.estado == "pagada":
         raise HTTPException(BAD_REQUEST, "Orden invalida")
 
     # 1. Gestionar Cliente (si se envía)
@@ -45,7 +44,7 @@ def pay_order(order_id: int, data: PagoReq, db: Session = Depends(get_db)):
             receta_insumo.insumo.stock_actual -= receta_insumo.cantidad * item.cantidad
 
     # 3. Cerrar orden
-    order.propina = data.propina
+    order.propina = Decimal(str(data.propina))
     order.tipo_pago = data.metodo_pago
     order.es_factura_electronica = data.factura_electronica
     order.estado = "pagada"
@@ -56,8 +55,8 @@ def pay_order(order_id: int, data: PagoReq, db: Session = Depends(get_db)):
 
 @router.get("/{order_id}")
 def billing_summary(order_id: int, db: Session = Depends(get_db)):
-    order: Orden = db.query(Orden).filter(Orden.id == order_id).first()
-    if not order:
+    order = db.query(Orden).filter(Orden.id == order_id).first()
+    if order is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Orden no encontrada")
     items = [
         {

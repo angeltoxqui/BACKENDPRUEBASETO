@@ -1,12 +1,9 @@
 """
 Docstring para backend.app.schemas.inventory
 """
-from typing import List
-from typing import Optional
 
-from pydantic import BaseModel
-from pydantic import ConfigDict
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
+
 """Schemas de inventario: insumos, ingredientes y productos.
 
 Documentación y campos siguiendo el estilo de `app.models.products`.

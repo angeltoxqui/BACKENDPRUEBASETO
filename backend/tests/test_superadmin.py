@@ -6,6 +6,7 @@ Cubre:
 - Inicialización de DB de tenant
 - Validaciones y errores
 """
+
 from app.models.tenant import Tenant
 from sqlalchemy.orm import Session
 
@@ -17,7 +18,10 @@ class TestSuperAdminAuth:
         """Login con credenciales de .env devuelve token JWT."""
         resp = client.post(
             "/api/v1/superadmin/auth/login",
-            json={"username": "testadmin", "password": "testpass123"},
+            json={
+                "username": "testadmin",
+                "password": "testpass123",  # pragma: allowlist secret
+            },
         )
         assert resp.status_code == 200
         data = resp.json()
@@ -28,7 +32,7 @@ class TestSuperAdminAuth:
         """Login con credenciales incorrectas devuelve 401."""
         resp = client.post(
             "/api/v1/superadmin/auth/login",
-            json={"username": "wrong", "password": "wrong"},
+            json={"username": "wrong", "password": "wrong"},  # pragma: allowlist secret
         )
         assert resp.status_code == 401
 
