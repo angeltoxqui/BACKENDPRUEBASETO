@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: gastropos-pro
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uv run alembic -c backend/alembic.ini upgrade head && uv run manage.py runserver --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: ALGORITHM
+        value: HS256
+      - key: DATABASE_URL
+      - key: MASTER_DATABASE_URL
+      - key: SUPER_ADMIN_USER
+      - key: SUPER_ADMIN_PASSWORD
+      - key: CORS_ORIGINS
+      - key: ALLOWED_HOSTS

@@ -1,1 +1,4 @@
 backend-setoi.code-workspace
+/docs
+/.github
+.env
