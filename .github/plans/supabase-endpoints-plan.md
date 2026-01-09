@@ -153,6 +153,17 @@ Ver `.env.example` para variables requeridas: DB URL, Supabase URL, keys, tenant
 5) Endpoints inventory/products/tables/orders/cashier.
 6) Reports.
 
+## 10.1) Estado actual (8 Ene 2026)
+
+Completado (Supabase/SQL):
+- [x] JWKS de Supabase verificado (endpoint accesible).
+- [x] Bootstrap SQL aplicado (`sql/provisioning/base_setup.sql`) y función `public.create_store_tenant(...)` operativa.
+- [x] Policies de Storage corregidas/aplicadas (sin `CREATE POLICY IF NOT EXISTS`, policies separadas por acción).
+- [x] Tenant demo creado (`tenant_000001`).
+- [x] Seed mock disponible para `tenant_000001` (`sql/provisioning/seed_tenant_000001_mock.sql`).
+
+Pendiente (backend): todo lo marcado en FASE 1–5 más abajo.
+
 ## Decisiones confirmadas (Opción A - Owner vía Supabase + QR empleados)
 
 - Owner (administrador de tienda) será creado y gestionado automáticamente por el backend usando la Supabase Admin API con la `service_role` key. El onboarding usará el flujo de invitación/reset de Supabase.
@@ -167,11 +178,51 @@ Ver `.env.example` para variables requeridas: DB URL, Supabase URL, keys, tenant
 - Crear `.env.example` con las variables necesarias para Supabase, JWT y QR (p.ej. `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `QR_BUCKET`, `QR_EXPIRY_DAYS`, `JWT_SECRET`, `JWT_EXP_HOURS`, `TENANT_HEADER`).
 - Implementar el skeleton del endpoint `POST /api/super-admin/stores` que invoque `select public.create_store_tenant(...)` y, opcionalmente, cree/invite al owner vía Supabase Admin API.
 
+---
+
+## Referencia — Supabase Data API (PostgREST/RPC)
+
+Este proyecto sigue **Opción A (backend-only)**:
+- El frontend no debe consumir `/rest/v1` directamente.
+- El backend conecta a Postgres por `DATABASE_URL` y ajusta `search_path` por tenant.
+- Supabase Data API se mantiene “hardened” (sin permisos para `anon/authenticated`) y se usa solo como referencia/inspección y para RPC internas.
+
+### OpenAPI (cómo obtenerlo)
+
+- `GET <SUPABASE_URL>/rest/v1/`
+- Header: `Accept: application/openapi+json`
+- Recomendado server-side con `SUPABASE_SERVICE_ROLE_KEY`.
+
+### Endpoints descubiertos (schema `public`)
+
+Tablas expuestas en OpenAPI:
+- `/tenants` → `public.tenants`
+- `/tenant_users` → `public.tenant_users`
+- `/superadmins` → `public.superadmins`
+- `/schema_migration_history` → `public.schema_migration_history`
+
+RPC disponibles:
+- `POST /rpc/create_store_tenant`
+- `POST /rpc/provision_tenant`
+- `GET|POST /rpc/is_superadmin`
+- `GET|POST /rpc/is_owner_of_tenant`
+- `POST /rpc/add_superadmin_by_email`
+
+Ver documentación interna: `docs/supabase-data-api-public.md`.
+
 Si confirmas, procedo a crear `.env.example` y luego el skeleton del endpoint.
 
 ---
 
 ## FASES DE IMPLEMENTACIÓN (Plan de Acción)
+
+### FASE 0: Supabase/SQL (Completado)
+**Objetivo:** dejar listo Supabase (DB + provisioning + Storage) antes del refactor de backend.
+
+- [x] Crear/aplicar bootstrap SQL (`public.*` + `public.create_store_tenant(...)`).
+- [x] Aplicar policies de Supabase Storage para bucket de QRs.
+- [x] Crear tenant demo y validar creación de schema.
+- [x] Preparar seed mock para validar flujos con datos.
 
 ### FASE 1: Configuración Base + Middleware de Tenant + CORS
 **Objetivo:** Setup de entorno, resolución de tenant por Host y CORS dinámico.
@@ -322,6 +373,12 @@ pytest tests/ -v
 ---
 
 ## Checklist de Progreso (Marcar conforme avances)
+
+### FASE 0
+- [x] Provisioning SQL aplicado en Supabase
+- [x] Storage policies aplicadas
+- [x] Tenant demo creado
+- [x] Seed mock preparado
 
 ### FASE 1
 - [ ] Settings actualizado con variables Supabase/tenant/QR

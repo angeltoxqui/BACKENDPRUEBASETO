@@ -135,7 +135,7 @@ with sess as (
     10.00,
     'tarjeta'
   from mesa, p_pizza, p_burger
-  returning id
+  returning id, total
 ), items as (
   insert into orden_items (order_id, product_id, qty, unit_price, note)
   select ord.id, p_pizza.id, 1, p_pizza.price, 'Sin aceitunas' from ord, p_pizza
@@ -144,7 +144,7 @@ with sess as (
   returning id
 )
 insert into payments (order_id, cashier_session_id, method, amount, paid_at)
-select ord.id, sess.id, 'tarjeta', (select total from ordenes where id = ord.id), now()
+select ord.id, sess.id, 'tarjeta', ord.total, now()
 from ord, sess;
 
 -- (Opcional) marcar mesa como libre de nuevo
