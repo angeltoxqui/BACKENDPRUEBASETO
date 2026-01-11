@@ -5,6 +5,7 @@ Arquitectura:
 - Master DB: superadmins + tenants (metadatos)
 - Tenant DBs: cada negocio tiene su propia DB
 """
+
 from contextlib import asynccontextmanager
 
 from app.core.config import get_settings

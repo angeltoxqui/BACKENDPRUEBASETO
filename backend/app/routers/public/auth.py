@@ -2,6 +2,7 @@
 app.routers.user
 este modulo se encarga de definir las requests de usuaros normales
 """
+
 from app.database import get_db
 from app.models.users import Usuario
 from app.schemas.users import LoginReq

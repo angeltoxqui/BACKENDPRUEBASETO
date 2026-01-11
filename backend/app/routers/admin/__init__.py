@@ -7,6 +7,7 @@ Incluye:
 - kitchen: Panel de cocina
 
 """
+
 from fastapi import APIRouter
 
 from . import admin

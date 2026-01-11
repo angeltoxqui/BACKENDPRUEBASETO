@@ -6,6 +6,7 @@ Incluye:
 - tables: Mesas
 - kitchen: Panel de cocina
 """
+
 from fastapi import APIRouter
 
 from .admin import admin_router

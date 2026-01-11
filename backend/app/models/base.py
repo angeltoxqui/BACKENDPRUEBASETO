@@ -11,4 +11,3 @@ class Base(DeclarativeBase):
     Todas las entidades deben heredarla para que ORM
     las reconozca
     """
-    pass

@@ -4,6 +4,7 @@ Routers publicos del backend de la aplicación.(Sin autenticación)
 Incluye:
 - auth: Login, logout, registro de usuarios.
 """
+
 from fastapi import APIRouter
 
 from . import auth

@@ -1,4 +1,64 @@
 # Plan — Endpoints Backend con Supabase (Auth + Multi‑tenant)
+Resumen breve
+-------------
+Este plan ha sido reescrito para encajar con la pila actual: FastAPI + Pydantic v2 + SQLAlchemy 2.x + Supabase (Auth + Postgres). El objetivo es implementar endpoints con multi‑tenancy por schema (schema‑per‑tenant), seguridad centralizada mediante JWKS y un flujo incremental y verificable en FastAPI.
+## 1) Decisiones ya confirmadas
+- Multi‑tenant: **schema‑per‑tenant** (una sola base, muchos schemas identificados `tenant_000001`, ...).
+- `tenant_id`/`schema_name`: formato `tenant_000001` (string). Se validará y whitelistará desde `public.tenants`.
+- Nombres de tablas: estándar dentro del schema (sin sufijos por tenant).
+- Auth: **Supabase Auth** (JWT RS256, validar con JWKS).
+- Auditoría: campos `created_at/updated_at/created_by/updated_by` en tablas clave.
+- Migraciones: migraciones versionadas por schema (Alembic + tracking en `public.schema_migration_history`).
+- Provisioning: RPC `public.create_store_tenant(...)` para crear schema y datos iniciales.
+## 3) Tenant routing (subdominios / claims)
+**Objetivo**: resolver `tenant_schema` y fijar `search_path` antes de ejecutar queries en cada request.
+
+1) Resolver tenant
+- Middleware ASGI `TenantMiddleware`:
+  - Lee `Host` (p.ej. `tenant-000001.example.com`) y/o el claim `tenant_id` validado del JWT.
+  - Si se resuelve por Host, mapear con `TENANT_HOST_MAP_JSON` o consultar `public.tenants`.
+  - Guardar en `request.state.tenant_schema` (ej. `tenant_000001`).
+2) En cada request (en `get_db()` dependency)
+- Abrir una `Session()` (SQLAlchemy 2.x).
+- Verificar `request.state.tenant_schema` y ejecutar parametrizado:
+  ```py
+  session.execute(text("SELECT set_config('search_path', :sp, true)"), {"sp": f"{tenant_schema},public"})
+  session.commit()
+3) Bloqueo por suspensión
+- `TenantMiddleware` o `get_db()` debe comprobar `public.tenants.status` y devolver `403` si `suspended`.
+### 3.1 CORS y routing simples vía JSON en `.env`
+Para simplificar el despliegue inicial, ofrecemos variables JSON en `.env`:
+- `TENANT_ORIGINS_JSON`: mapa `tenant_schema -> [allowed origins]` (se unen para configurar CORS en `main.py`).
+- `TENANT_HOST_MAP_JSON`: mapa `host -> tenant_schema` para resolver tenant por `Host`.
+## 4) Auth (Supabase) y roles
+### 4.1 Verificación JWT (recomendación práctica)
+- Implementar `JWKSManager` con TTL para cachear `SUPABASE_JWKS_URL`.
+- `get_current_user()` valida token y retorna claims.
+- `get_current_superadmin()` consulta `public.superadmins` usando `get_master_db()`.
+### 4.2 Resolución de tenant desde claims
+- Si el JWT incluye `tenant_id` claim, usarlo (verificar en `public.tenants`).
+- Si no, resolver usando `public.tenant_users` (mapping entre `auth.users.id` y tenant) basado en `sub` claim.
+## 6) Endpoints a implementar (mapeo por módulos)
+## 6) Flujo “Crear tienda” (provisioning)
+1) Superadmin llama `POST /api/super-admin/stores` (protegido por `get_current_superadmin`).
+2) Backend (opcional) crea/invita owner en Supabase Auth usando `SUPABASE_SERVICE_ROLE_KEY`.
+3) Backend invoca RPC `select public.create_store_tenant(...)` o `/rpc/create_store_tenant` para:
+  - crear schema (clonando tenant template),
+  - ejecutar DDL inicial y seed,
+  - insertar metadata en `public.tenants`.
+4) Responder con `tenant_schema` y metadata (sin secretos).
+## 10) Orden recomendado de implementación (detalle técnico)
+1) DB: confirmar bootstrap SQL y `public.create_store_tenant(...)` (ya completado para demo).
+2) Seguridad centralizada (JWKS) y dependencias FastAPI:
+  - `JWKSManager`, `get_current_user()`, `get_current_superadmin()`.
+3) Tenant middleware + `get_db()` con `search_path`:
+  - `TenantMiddleware` que pone `request.state.tenant_schema`.
+  - `get_db()` que abre `Session()` y aplica `SET search_path` de forma parametrizada.
+4) Refactor routers para usar dependencias centralizadas (no validar token manualmente dentro de routers).
+5) Endpoint `/api/super-admin/stores` (provisioning) — usar RPC y opcionalmente Admin API.
+6) Implementar endpoints core (inventory/products/orders/tables/cashier) y pruebas de integración.
+7) Hardening: Alembic por schema, CI/CD y secrets management.
+# Plan — Endpoints Backend con Supabase (Auth + Multi‑tenant)
 
 Este plan define cómo implementar los endpoints del contract “Rootventory” usando **FastAPI** como único backend, **Supabase Auth** para identidad, y **PostgreSQL en Supabase Cloud** con **schema‑per‑tenant** (`tenant_000001`, `tenant_000002`, …).
 
@@ -147,11 +207,18 @@ Ver `.env.example` para variables requeridas: DB URL, Supabase URL, keys, tenant
 
 ## 10) Orden recomendado de implementación
 1) DB: script base (public + función provisioning).
-2) Tenant middleware + `get_db()` con `search_path`.
-3) Auth middleware (JWT Supabase) + autorización superadmin.
-4) Endpoints superadmin `/stores`.
-5) Endpoints inventory/products/tables/orders/cashier.
-6) Reports.
+2) Seguridad centralizada (JWKS) y dependencias FastAPI:
+  - Implementar `JWKSManager` para cachear JWKS desde `SUPABASE_JWKS_URL`.
+  - Añadir `get_current_user()` y `get_current_superadmin()` como dependencias reutilizables.
+3) Tenant middleware + `get_db()` con `search_path`:
+  - Crear middleware ASGI que extraiga claims validados y ponga `request.state.tenant_id`/`tenant_schema`.
+  - Refactorizar `get_db()` para ejecutar `SELECT set_config('search_path', :sp, true)` al abrir la sesión cuando exista `tenant_schema`.
+4) Replantear routers para usar dependencias centralizadas y no emitir/validar tokens localmente:
+  - `super-admin`: dejar solo CRUD de tenants y uso de `Depends(get_current_superadmin)`.
+  - `auth`: eliminar comparaciones de password en texto plano; decidir Opción A (pin local con hash) o B (empleados en Supabase Auth).
+5) Endpoints superadmin `/stores` (provisioning) — invocar RPC `public.create_store_tenant(...)` y, opcionalmente, crear owner vía Admin API con `SUPABASE_SERVICE_ROLE_KEY`.
+6) Endpoints inventory/products/tables/orders/cashier.
+7) Reports.
 
 ## 10.1) Estado actual (8 Ene 2026)
 
