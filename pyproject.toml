@@ -1,7 +1,7 @@
 [project]
-name = "gastropos-pro"
+name = "SETOI"
 version = "0.1.0"
-description = "Add your description here"
+description = "SETOI is an integrated multi-tenant system. Start with an inventory system for gastrobars"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
