@@ -12,16 +12,12 @@ Notas:
 
 from __future__ import annotations
 
-import json
-import threading
-import time
 from typing import Any, Dict, Optional
 
-import requests
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jwt import InvalidTokenError
+from jwt import PyJWKClient
 
 from app.core.config import get_settings
 from app.database import get_master_db
@@ -30,66 +26,13 @@ from sqlalchemy.orm import Session
 
 settings = get_settings()
 
-
-class JWKSManager:
-    """Simple JWKS cache manager.
-
-    - Descarga las claves desde `jwks_url` y las cachea por `ttl` segundos.
-    - Provee la clave pública en formato aceptable por PyJWT.
-    """
-
-    def __init__(self, jwks_url: Optional[str], ttl: int = 3600) -> None:
-        self.jwks_url = jwks_url
-        self.ttl = int(ttl or 3600)
-        self._keys: Dict[str, Dict[str, Any]] = {}
-        self._last: float = 0.0
-        self._lock = threading.Lock()
-
-    def _fetch(self) -> None:
-        if not self.jwks_url:
-            raise RuntimeError("SUPABASE_JWKS_URL not configured in settings")
-        resp = requests.get(self.jwks_url, timeout=5)
-        resp.raise_for_status()
-        jwks = resp.json()
-        keys = {k["kid"]: k for k in jwks.get("keys", []) if "kid" in k}
-        with self._lock:
-            self._keys = keys
-            self._last = time.time()
-
-    def _ensure_fresh(self) -> None:
-        if time.time() - self._last > self.ttl or not self._keys:
-            try:
-                self._fetch()
-            except Exception:
-                # Si falla la recarga y ya tenemos claves, seguimos usando las antiguas.
-                if not self._keys:
-                    raise
-
-    def get_key(self, kid: str) -> Dict[str, Any]:
-        self._ensure_fresh()
-        key = self._keys.get(kid)
-        if key:
-            return key
-        # Reintentar forzando refresh
-        with self._lock:
-            self._fetch()
-            key = self._keys.get(kid)
-            if not key:
-                raise KeyError(f"JWKS key with kid={kid} not found")
-            return key
-
-    def get_public_key_for_jwt(self, kid: str) -> Any:
-        key = self.get_key(kid)
-        # PyJWT acepta la representación JWK en forma string
-        jwk_json = json.dumps(key)
-        return jwt.algorithms.RSAAlgorithm.from_jwk(jwk_json)
-
-
-# Instancia global (lazy)
-_jwks = JWKSManager(
-    getattr(settings, "SUPABASE_JWKS_URL", None),
-    int(getattr(settings, "JWKS_CACHE_TTL", 3600)),
-)
+# PyJWKClient gestionará la obtención y cacheo de las claves JWKS
+_jwks_client: Optional[PyJWKClient] = None
+if getattr(settings, "SUPABASE_JWKS_URL", None):
+    try:
+        _jwks_client = PyJWKClient(getattr(settings, "SUPABASE_JWKS_URL"))
+    except Exception:
+        _jwks_client = None
 
 
 def decode_supabase_token(token: str) -> Dict[str, Any]:
@@ -98,37 +41,63 @@ def decode_supabase_token(token: str) -> Dict[str, Any]:
     Valida la firma usando JWKS y verifica expiración.
     No valida `aud`/`iss` por defecto — si se requiere, añadir comprobaciones.
     """
-    try:
-        header = jwt.get_unverified_header(token)
-    except Exception as exc:  # pragma: no cover - errores de token mal formado
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token inválido") from exc
-
-    kid = header.get("kid")
-    if not kid:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token sin kid")
-
-    try:
-        public_key = _jwks.get_public_key_for_jwt(kid)
-    except KeyError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Clave JWKS no encontrada")
-    except Exception as exc:  # errores de red/servicio
+    # Intentar obtener la clave de firma usando PyJWKClient (elige por kid internamente)
+    if not _jwks_client:
         raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, "Error fetching JWKS"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="SUPABASE_JWKS_URL no configurado",
+        )
+
+    try:
+        signing_key = _jwks_client.get_signing_key_from_jwt(token)
+        public_key = signing_key.key
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="No se pudo obtener la clave JWKS",
+            headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
+    # Preparar parámetros opcionales de validación (aud/iss)
+    audience = getattr(settings, "SUPABASE_AUDIENCE", None)
+    issuer = getattr(settings, "SUPABASE_ISSUER", None)
+
+    decode_kwargs = {
+        "key": public_key,
+        "algorithms": [getattr(settings, "ALGORITHM", "RS256")],
+    }
+    if audience:
+        decode_kwargs["audience"] = audience
+    if issuer:
+        decode_kwargs["issuer"] = issuer
+
     try:
-        # Por seguridad aceptamos RS256 como algoritmo por defecto para Supabase
-        claims = jwt.decode(
-            token,
-            public_key,
-            algorithms=[getattr(settings, "ALGORITHM", "RS256")],
-            options={"verify_aud": False},
-        )
+        claims = jwt.decode(token, **decode_kwargs)
         return claims
     except jwt.ExpiredSignatureError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token expirado")
-    except InvalidTokenError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token inválido")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token expirado",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except jwt.InvalidAudienceError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Audience inválida",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except jwt.InvalidIssuerError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Issuer inválido",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except jwt.PyJWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token inválido",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 
 # FastAPI dependencies
