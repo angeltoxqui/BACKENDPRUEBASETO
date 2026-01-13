@@ -24,15 +24,46 @@ from app.database import get_master_db
 from app.models.superadmin import SuperAdmin
 from sqlalchemy.orm import Session
 
+import threading
+import time
+
 settings = get_settings()
 
-# PyJWKClient gestionará la obtención y cacheo de las claves JWKS
-_jwks_client: Optional[PyJWKClient] = None
-if getattr(settings, "SUPABASE_JWKS_URL", None):
-    try:
-        _jwks_client = PyJWKClient(getattr(settings, "SUPABASE_JWKS_URL"))
-    except Exception:
-        _jwks_client = None
+
+# JWKS manager with TTL-based refresh
+class JWKSManager:
+    def __init__(self, jwks_url: str, ttl: int = 300) -> None:
+        self.jwks_url = jwks_url
+        self.ttl = int(ttl or 300)
+        self._client: Optional[PyJWKClient] = None
+        self._last_refresh: float = 0.0
+        self._lock = threading.Lock()
+
+    def _refresh(self) -> None:
+        # Recreate the PyJWKClient (it will fetch JWKS lazily)
+        self._client = PyJWKClient(self.jwks_url)
+        self._last_refresh = time.time()
+
+    def _ensure_client(self) -> PyJWKClient:
+        if self._client is None or (time.time() - self._last_refresh) > self.ttl:
+            with self._lock:
+                if (
+                    self._client is None
+                    or (time.time() - self._last_refresh) > self.ttl
+                ):
+                    self._refresh()
+        return self._client  # type: ignore[return-value]
+
+    def get_signing_key_from_jwt(self, token: str):
+        client = self._ensure_client()
+        return client.get_signing_key_from_jwt(token)
+
+
+# Create a module-level JWKS manager if URL configured
+jwks_manager: Optional[JWKSManager] = None
+jwks_url = getattr(settings, "SUPABASE_JWKS_URL", None)
+if jwks_url:
+    jwks_manager = JWKSManager(jwks_url, getattr(settings, "JWKS_CACHE_TTL", 300))
 
 
 def decode_supabase_token(token: str) -> Dict[str, Any]:
@@ -41,15 +72,15 @@ def decode_supabase_token(token: str) -> Dict[str, Any]:
     Valida la firma usando JWKS y verifica expiración.
     No valida `aud`/`iss` por defecto — si se requiere, añadir comprobaciones.
     """
-    # Intentar obtener la clave de firma usando PyJWKClient (elige por kid internamente)
-    if not _jwks_client:
+    # Ensure JWKS manager available
+    if not jwks_manager:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="SUPABASE_JWKS_URL no configurado",
         )
 
     try:
-        signing_key = _jwks_client.get_signing_key_from_jwt(token)
+        signing_key = jwks_manager.get_signing_key_from_jwt(token)
         public_key = signing_key.key
     except Exception as exc:
         raise HTTPException(
@@ -113,6 +144,13 @@ def get_current_user(
     """
     token = credentials.credentials
     claims = decode_supabase_token(token)
+    # Minimal shape validation
+    if not isinstance(claims, dict) or "sub" not in claims:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Claims inválidos",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return claims
 
 
@@ -133,12 +171,11 @@ def get_current_superadmin(
     if candidate_email:
         admin = query.filter(SuperAdmin.email == candidate_email).first()
     if not admin and candidate_sub:
-        # intentar por username si coincide
         admin = query.filter(SuperAdmin.username == candidate_sub).first()
 
     if not admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No es superadmin")
-    if not admin.is_active:
+    if not getattr(admin, "is_active", True):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Cuenta superadmin desactivada")
 
     return claims

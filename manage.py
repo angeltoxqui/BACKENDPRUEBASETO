@@ -6,7 +6,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-import os
 from typing import Iterable
 
 try:
@@ -36,7 +35,7 @@ def cmd_imports(_: argparse.Namespace) -> int:
     _add_backend_to_path()
 
     try:
-        import main as _main  # noqa: F401
+        import backend.main as _main  # noqa: F401
     except Exception as exc:
         print("IMPORT CHECK FAIL: backend/main.py import\n", exc)
         return 1
@@ -85,7 +84,8 @@ def _load_dotenv_if_available() -> None:
         if env_path.exists():
             load_dotenv(dotenv_path=str(env_path))
     except Exception:
-        # dotenv not installed or failed — continue, we will read from os.environ
+        # dotenv not installed or failed — continue.
+        # We will read from os.environ.
         return
 
 
@@ -100,7 +100,21 @@ def cmd_check_imports(_: argparse.Namespace) -> int:
 
     Usa pydantic si está disponible para una validación más clara.
     """
-    _load_dotenv_if_available()
+    # Ensure backend is importable and let Settings load the .env
+    # (pydantic-settings).
+    _add_backend_to_path()
+    try:
+        from app.core.config import (  # type: ignore[import-not-found]
+            get_settings,
+        )
+
+        settings = get_settings()
+    except Exception as exc:  # pragma: no cover - import/config error
+        print(
+            "ENV CHECK FAIL: could not load settings from " "backend/app/core/config.py"
+        )
+        print(exc)
+        return 1
 
     required = [
         # QR
@@ -116,39 +130,13 @@ def cmd_check_imports(_: argparse.Namespace) -> int:
         "VOUCHER_BUCKET_ENDPOINT",
     ]
 
-    # If pydantic is available, use it to validate presence and non-empty
-    if BaseModel is not None:
+    missing = []
+    for name in required:
+        # Prefer attribute access on settings to reflect pydantic defaults.
+        val = getattr(settings, name, None)
+        if val is None or (isinstance(val, str) and val.strip() == ""):
+            missing.append(name)
 
-        class _EnvModel(BaseModel):
-            QR_BUCKET: str
-            QR_EXPIRY_NOTICE_DAYS: str
-            QR_BUCKET_ACCESS_KEY_ID: str
-            QR_BUCKET_SECRET_ACCESS_KEY: str
-            QR_BUCKET_ENDPOINT: str
-
-            VOUCHER_BUCKET: str
-            VOUCHER_BUCKET_ACCESS_KEY_ID: str
-            VOUCHER_BUCKET_SECRET_ACCESS_KEY: str
-            VOUCHER_BUCKET_ENDPOINT: str
-
-        try:
-            # pydantic will read values from environment if not provided
-            _EnvModel()
-            print("ENV CHECK OK")
-            return 0
-        except ValidationError as exc:  # type: ignore
-            # Extract missing fields
-            errors = getattr(exc, "errors", lambda: [])()
-            missing = set()
-            for e in errors:
-                loc = e.get("loc") or []
-                if loc:
-                    missing.add(loc[0])
-            _print_missing(sorted(missing))
-            return 1
-
-    # Fallback: simple os.environ checks
-    missing = [name for name in required if not os.environ.get(name)]
     if missing:
         _print_missing(missing)
         return 1
@@ -159,6 +147,26 @@ def cmd_check_imports(_: argparse.Namespace) -> int:
 
 def cmd_test(args: argparse.Namespace) -> int:
     cmd = [sys.executable, "-m", "pytest", *args.pytest_args]
+    return subprocess.call(cmd, cwd=str(REPO_ROOT))
+
+
+def cmd_db_check(_: argparse.Namespace) -> int:
+    """Smoke test: conexión a la base de datos (construida desde GCLOUD_* o DATABASE_URL)."""
+    script = REPO_ROOT / "backend" / "scripts" / "db_connection_test.py"
+    if not script.exists():
+        print(f"DB CHECK FAIL: script no encontrado: {script}")
+        return 1
+    cmd = [sys.executable, str(script)]
+    return subprocess.call(cmd, cwd=str(REPO_ROOT))
+
+
+def cmd_cloudsql_check(_: argparse.Namespace) -> int:
+    """Ejecuta el smoke test de conexión usando Cloud SQL Python Connector."""
+    script = REPO_ROOT / "backend" / "scripts" / "cloudsql_connection_test.py"
+    if not script.exists():
+        print(f"CLOUDSQL CHECK FAIL: script no encontrado: {script}")
+        return 1
+    cmd = [sys.executable, str(script)]
     return subprocess.call(cmd, cwd=str(REPO_ROOT))
 
 
@@ -173,7 +181,8 @@ def cmd_runserver(args: argparse.Namespace) -> int:
 
         if _is_port_open(args.frontend_host, args.frontend_port):
             print(
-                f"Frontend server port already in use: {args.frontend_host}:{args.frontend_port}"
+                "Frontend server port already in use: "
+                f"{args.frontend_host}:{args.frontend_port}"
             )
             return 1
 
@@ -194,7 +203,8 @@ def cmd_runserver(args: argparse.Namespace) -> int:
 
         print("=" * 60)
         print(
-            f"FRONTEND URL: http://{args.frontend_host}:{args.frontend_port}/login.html",
+            "FRONTEND URL: "
+            f"http://{args.frontend_host}:{args.frontend_port}/login.html",
             flush=True,
         )
         print("=" * 60)
@@ -231,25 +241,50 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="manage.py")
     sub = p.add_subparsers(dest="command", required=True)
 
-    sp = sub.add_parser("imports", help="Chequeo rápido de imports + frontend /api/v1")
+    sp = sub.add_parser(
+        "imports",
+        help="Chequeo rápido de imports + frontend /api/v1",
+    )
     sp.set_defaults(func=cmd_imports)
 
     sp = sub.add_parser(
-        "check-imports", help="Verifica variables de entorno críticas (QR/VOUCHER)"
+        "check-imports",
+        help="Verifica variables de entorno críticas (QR/VOUCHER)",
     )
     sp.set_defaults(func=cmd_check_imports)
 
-    # Nota: usamos parse_known_args en main() para permitir flags como `-q` sin requerir `--`.
+    # Nota: usamos parse_known_args en main() para permitir flags como `-q`
+    # sin requerir `--`.
     for name in ("tests", "test"):
         sp = sub.add_parser(name, help="Ejecuta pytest")
         sp.add_argument("pytest_args", nargs="*")
         sp.set_defaults(func=cmd_test)
 
-    sp = sub.add_parser("runserver", help="Levanta backend y (opcional) frontend")
+    sp = sub.add_parser(
+        "db-check",
+        help="Prueba conexión a la base de datos (usa GCLOUD_* para construir URL)",
+    )
+    sp.set_defaults(func=cmd_db_check)
+
+    sp = sub.add_parser(
+        "cloudsql-check",
+        help="Prueba conexión usando Cloud SQL Python Connector (GCLOUD_*)",
+    )
+    sp.set_defaults(func=cmd_cloudsql_check)
+
+    sp = sub.add_parser(
+        "runserver",
+        help="Levanta backend y (opcional) frontend",
+    )
     sp.add_argument("--host", default="127.0.0.1")
     sp.add_argument("--port", type=int, default=8000)
     sp.add_argument("--reload", action="store_true")
-    sp.add_argument("--frontend", dest="frontend", action="store_true", default=True)
+    sp.add_argument(
+        "--frontend",
+        dest="frontend",
+        action="store_true",
+        default=True,
+    )
     sp.add_argument("--no-frontend", dest="frontend", action="store_false")
     sp.add_argument("--frontend-host", default="127.0.0.1")
     sp.add_argument("--frontend-port", type=int, default=5173)
@@ -262,7 +297,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args, unknown = parser.parse_known_args(argv)
     if getattr(args, "command", None) in {"tests", "test"} and unknown:
-        # Pasar cualquier flag desconocido directamente a pytest (ej. `-q`, `-k`, etc.)
+        # Pasar cualquier flag desconocido directamente a pytest
+        # (ej. `-q`, `-k`, etc.).
         args.pytest_args = [*getattr(args, "pytest_args", []), *unknown]
     return int(args.func(args))
 
