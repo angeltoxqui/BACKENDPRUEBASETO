@@ -6,6 +6,14 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+import os
+from typing import Iterable
+
+try:
+    from pydantic import BaseModel, ValidationError
+except Exception:  # pragma: no cover - pydantic optional for the check
+    BaseModel = None  # type: ignore
+    ValidationError = Exception  # type: ignore
 
 REPO_ROOT = Path(__file__).resolve().parent
 
@@ -66,6 +74,86 @@ def cmd_imports(_: argparse.Namespace) -> int:
         return 1
 
     print("IMPORT CHECK OK")
+    return 0
+
+
+def _load_dotenv_if_available() -> None:
+    try:
+        from dotenv import load_dotenv  # type: ignore
+
+        env_path = REPO_ROOT / ".env"
+        if env_path.exists():
+            load_dotenv(dotenv_path=str(env_path))
+    except Exception:
+        # dotenv not installed or failed — continue, we will read from os.environ
+        return
+
+
+def _print_missing(missing: Iterable[str]) -> None:
+    print("ENV CHECK FAIL: missing or empty environment variables")
+    for name in missing:
+        print(f"- {name}")
+
+
+def cmd_check_imports(_: argparse.Namespace) -> int:
+    """Verifica que las variables de entorno críticas estén presentes.
+
+    Usa pydantic si está disponible para una validación más clara.
+    """
+    _load_dotenv_if_available()
+
+    required = [
+        # QR
+        "QR_BUCKET",
+        "QR_EXPIRY_NOTICE_DAYS",
+        "QR_BUCKET_ACCESS_KEY_ID",
+        "QR_BUCKET_SECRET_ACCESS_KEY",
+        "QR_BUCKET_ENDPOINT",
+        # VOUCHER
+        "VOUCHER_BUCKET",
+        "VOUCHER_BUCKET_ACCESS_KEY_ID",
+        "VOUCHER_BUCKET_SECRET_ACCESS_KEY",
+        "VOUCHER_BUCKET_ENDPOINT",
+    ]
+
+    # If pydantic is available, use it to validate presence and non-empty
+    if BaseModel is not None:
+
+        class _EnvModel(BaseModel):
+            QR_BUCKET: str
+            QR_EXPIRY_NOTICE_DAYS: str
+            QR_BUCKET_ACCESS_KEY_ID: str
+            QR_BUCKET_SECRET_ACCESS_KEY: str
+            QR_BUCKET_ENDPOINT: str
+
+            VOUCHER_BUCKET: str
+            VOUCHER_BUCKET_ACCESS_KEY_ID: str
+            VOUCHER_BUCKET_SECRET_ACCESS_KEY: str
+            VOUCHER_BUCKET_ENDPOINT: str
+
+        try:
+            # pydantic will read values from environment if not provided
+            _EnvModel()
+            print("ENV CHECK OK")
+            return 0
+        except ValidationError as exc:  # type: ignore
+            # Extract missing fields
+            errors = getattr(exc, "errors", lambda: [])()
+            missing = set()
+            for e in errors:
+                loc = e.get("loc") or []
+                if loc:
+                    missing.add(loc[0])
+            _print_missing(sorted(missing))
+            return 1
+
+    # Fallback: simple os.environ checks
+    missing = [name for name in required if not os.environ.get(name)]
+    if missing:
+        _print_missing(missing)
+        return 1
+
+    print("ENV CHECK OK")
     return 0
 
 
@@ -145,6 +233,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("imports", help="Chequeo rápido de imports + frontend /api/v1")
     sp.set_defaults(func=cmd_imports)
+
+    sp = sub.add_parser(
+        "check-imports", help="Verifica variables de entorno críticas (QR/VOUCHER)"
+    )
+    sp.set_defaults(func=cmd_check_imports)
 
     # Nota: usamos parse_known_args en main() para permitir flags como `-q` sin requerir `--`.
     for name in ("tests", "test"):
