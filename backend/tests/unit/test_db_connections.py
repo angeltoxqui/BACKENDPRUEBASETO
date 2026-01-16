@@ -13,8 +13,11 @@ def _is_placeholder(val: str) -> bool:
 
 @pytest.mark.parametrize("env_var", ["DATABASE_URL", "MASTER_DATABASE_URL"])
 def test_db_connection_from_env(env_var):
-    """Attempt connection using psycopg2. Skips if env var missing/placeholder or driver absent."""
-    # Prefer pydantic settings when available, but fall back to environment variables
+    """Intentar conexión real a Postgres.
+
+    Se salta si la variable no existe/placeholder o si no hay driver.
+    """
+    # Prefer pydantic settings when available, but fall back to env vars.
     try:
         from app.core.config import get_settings
 
@@ -26,24 +29,38 @@ def test_db_connection_from_env(env_var):
         getattr(settings, env_var, None) if settings else None
     )
     if not dsn or _is_placeholder(dsn):
-        pytest.skip(
-            f"{env_var} no configurada o es un placeholder; saltando test de conexión."
-        )
+        pytest.skip(f"{env_var} no configurada o es un placeholder; saltando test.")
+
+    # En el entorno de tests usamos SQLite; este test solo aplica a Postgres.
+    low = dsn.lower()
+    if low.startswith("sqlite"):
+        pytest.skip(f"{env_var} apunta a SQLite; saltando test Postgres.")
+    if not (
+        low.startswith("postgresql://")
+        or low.startswith("postgres://")
+        or low.startswith("postgresql+")
+    ):
+        pytest.skip(f"{env_var} no parece Postgres; saltando test Postgres.")
 
     # Allow either psycopg (psycopg3) or psycopg2
-    pg_driver = None
+    pg_driver: str | None = None
+    pg_mod = None
+    psycopg2_mod = None
     try:
         import psycopg as pg  # type: ignore
 
         pg_driver = "psycopg"
+        pg_mod = pg
     except Exception:
         try:
             import psycopg2  # type: ignore
 
             pg_driver = "psycopg2"
+            psycopg2_mod = psycopg2
         except Exception:
             pytest.skip(
-                "Ningún driver Postgres instalado; instala psycopg[binary] o psycopg2-binary para ejecutar la prueba."
+                "Ningún driver Postgres instalado; instala psycopg[binary] "
+                "o psycopg2-binary para ejecutar la prueba."
             )
 
     # Normalize possible SQLAlchemy-style scheme
@@ -52,14 +69,12 @@ def test_db_connection_from_env(env_var):
 
     try:
         if pg_driver == "psycopg":
-            import psycopg as pg  # type: ignore
-
-            conn = pg.connect(dsn)
+            assert pg_mod is not None
+            conn = pg_mod.connect(dsn)
             conn.close()
         else:
-            import psycopg2  # type: ignore
-
-            conn = psycopg2.connect(dsn, connect_timeout=5)
+            assert psycopg2_mod is not None
+            conn = psycopg2_mod.connect(dsn, connect_timeout=5)
             conn.close()
     except Exception as e:
         pytest.fail(f"No se pudo conectar a {env_var}: {e}")

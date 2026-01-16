@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives import serialization
 
-from app.core import security
+import app.core.security as security
 
 
 def _generate_rsa_keypair() -> tuple[bytes, bytes]:

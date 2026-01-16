@@ -15,11 +15,19 @@ log.txt
 Pipfile.lock
 env3.*
 env
+.env
+.env.*
+.venv/
+__pycache__/
+*.pyc
 docs_build
 site_build
 venv
 docs.zip
 archive.zip
+*.cache*
+*secrets*
+
 
 # vim temporary files
 *~
@@ -36,6 +44,7 @@ uv.lock
 
 backend-setoi.code-workspace
 /docs
-.env
 endpoints_doc.json
 credentials/
+WARP.md
+*.db

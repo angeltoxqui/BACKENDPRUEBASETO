@@ -24,19 +24,16 @@ def _test_env():
     os.environ.setdefault("SECRET_KEY", "test-key")
     os.environ.setdefault("ALGORITHM", "HS256")
 
-    # Use a local sqlite DB file for stable connections across requests.
-    os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///./test.db")
-
-    # Master DB for superadmin/tenant tests
-    os.environ.setdefault("MASTER_DATABASE_URL", "sqlite+pysqlite:///./test_master.db")
-
     # SuperAdmin credentials for tests
     os.environ.setdefault("SUPER_ADMIN_USER", "testadmin")
     os.environ.setdefault("SUPER_ADMIN_PASSWORD", "testpass123")
 
     # Keep defaults safe and deterministic.
     os.environ.setdefault("CORS_ORIGINS", '["http://localhost:3000"]')
-    os.environ.setdefault("ALLOWED_HOSTS", '["testserver", "localhost", "127.0.0.1"]')
+    os.environ.setdefault(
+        "ALLOWED_HOSTS",
+        '["testserver", "localhost", "127.0.0.1"]',
+    )
 
 
 @pytest.fixture(scope="session")
@@ -55,8 +52,11 @@ def db_engine(_backend_on_path):
     import app.models.users  # noqa: F401
     from app.models.base import Base
 
-    database_url = os.environ["DATABASE_URL"]
-    engine = create_engine(database_url, connect_args={"check_same_thread": False})
+    database_url = "sqlite+pysqlite:///./test.db"
+    engine = create_engine(
+        database_url,
+        connect_args={"check_same_thread": False},
+    )
 
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
@@ -70,8 +70,11 @@ def master_db_engine(_backend_on_path):
     import app.models.tenant  # noqa: F401
     from app.models.base import Base
 
-    master_url = os.environ["MASTER_DATABASE_URL"]
-    engine = create_engine(master_url, connect_args={"check_same_thread": False})
+    master_url = "sqlite+pysqlite:///./test_master.db"
+    engine = create_engine(
+        master_url,
+        connect_args={"check_same_thread": False},
+    )
 
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
@@ -80,7 +83,11 @@ def master_db_engine(_backend_on_path):
 
 @pytest.fixture()
 def db_session(db_engine):
-    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)
+    SessionLocal = sessionmaker(
+        autocommit=False,
+        autoflush=False,
+        bind=db_engine,
+    )
     db = SessionLocal()
     try:
         yield db
@@ -108,7 +115,11 @@ def client(_backend_on_path, db_engine, master_db_engine):
     from app.database import get_db, get_master_db
     from main import app
 
-    SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)
+    SessionLocal = sessionmaker(
+        autocommit=False,
+        autoflush=False,
+        bind=db_engine,
+    )
     MasterSessionLocal = sessionmaker(
         autocommit=False, autoflush=False, bind=master_db_engine
     )
@@ -154,3 +165,19 @@ def superadmin_token(client):
 def auth_headers(superadmin_token):
     """Headers with Authorization Bearer token."""
     return {"Authorization": f"Bearer {superadmin_token}"}
+
+
+def pytest_ignore_collect(collection_path, config):
+    """Ignore the duplicated top-level test_superadmin.py to avoid
+    import module name collisions during collection.
+
+    This specifically skips `backend/tests/test_superadmin.py` while
+    keeping `backend/tests/superadmin/test_superadmin_integration.py`.
+    """
+    try:
+        from pathlib import Path
+
+        target = Path(__file__).resolve().parent / "test_superadmin.py"
+        return Path(collection_path).resolve() == target
+    except Exception:
+        return False

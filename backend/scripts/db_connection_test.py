@@ -4,7 +4,6 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Optional
 from urllib.parse import urlsplit, urlunsplit, quote_plus
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,8 +21,8 @@ class DBCheckSettings(BaseSettings):
     necesita `DATABASE_URL`/`MASTER_DATABASE_URL`.
     """
 
-    DATABASE_URL: Optional[str] = None
-    MASTER_DATABASE_URL: Optional[str] = None
+    DATABASE_URL: str | None = None
+    MASTER_DATABASE_URL: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=str(REPO_ROOT / ".env"),
@@ -63,7 +62,7 @@ def _redact_dsn(dsn: str) -> str:
     return re.sub(r"\bpassword=\S+", "password=***", dsn)
 
 
-def _classify_by_sqlstate(sqlstate: Optional[str]) -> str:
+def _classify_by_sqlstate(sqlstate: str | None) -> str:
     if not sqlstate:
         return "error"
     mapping = {

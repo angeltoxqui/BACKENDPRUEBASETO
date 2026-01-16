@@ -1,5 +1,7 @@
 from functools import lru_cache
+import os
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,12 +26,18 @@ class Settings(BaseSettings):
 
     # Base de Datos Master (para superadmins y tenants)
 
-    # MASTER_DATABASE_URL: str | None = None
+    MASTER_DATABASE_URL: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "MASTER_DATABASE_URL",
+            "DOCKER_TEST_MASTER_DATABASE_URL",
+        ),
+    )
 
     # Base de Datos por defecto (opcional).
     # Puede construirse desde variables GCLOUD_* en los scripts.
 
-    # DATABASE_URL: str | None = None
+    DATABASE_URL: str | None = None
 
     # --- Google Cloud SQL (Postgres) ---
     # Cuando está activo, se usará Cloud SQL Python Connector para crear
@@ -90,7 +98,7 @@ class Settings(BaseSettings):
     VOUCHER_BUCKET_ENDPOINT: str | None = None
     # Configuración Pydantic V2 (Reemplaza a class Config)
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", ".env.docker"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",
@@ -100,6 +108,9 @@ class Settings(BaseSettings):
 # para que usamos este decorador
 @lru_cache
 def get_settings() -> Settings:
+    env_file = os.environ.get("SETTINGS_ENV_FILE")
+    if env_file and env_file.strip():
+        return Settings(_env_file=env_file.strip())  # type: ignore[call-arg]
     return Settings()  # type: ignore[call-arg]
 
 

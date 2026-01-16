@@ -75,7 +75,7 @@ python manage.py runserver --reload
 - `TENANT_HOST_MAP_JSON`, `TENANT_ORIGINS_JSON`, `BASE_DOMAIN`, `TENANT_HEADER`
 - `JWT_SECRET`, `JWT_EXP_HOURS`
 
- 
+
 ---
 
 # 🚀 SETOI — Backend

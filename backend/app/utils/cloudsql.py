@@ -18,10 +18,10 @@ class CloudSQLConfig:
     user: str
     password: str | None
     database: str
-    ip_type: "IPTypes"
+    ip_type: IPTypes
 
 
-def _parse_ip_type(value: str | None) -> "IPTypes":
+def _parse_ip_type(value: str | None) -> IPTypes:
     from google.cloud.sql.connector import IPTypes
 
     if not value:

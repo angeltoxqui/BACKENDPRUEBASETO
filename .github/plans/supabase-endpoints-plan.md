@@ -220,7 +220,7 @@ Ver `.env.example` para variables requeridas: DB URL, Supabase URL, keys, tenant
 6) Endpoints inventory/products/tables/orders/cashier.
 7) Reports.
 
-## 10.1) Estado actual (8 Ene 2026)
+## 10.1) Estado actual (13 Ene 2026)
 
 Completado (Supabase/SQL):
 - [x] JWKS de Supabase verificado (endpoint accesible).
@@ -229,7 +229,13 @@ Completado (Supabase/SQL):
 - [x] Tenant demo creado (`tenant_000001`).
 - [x] Seed mock disponible para `tenant_000001` (`sql/provisioning/seed_tenant_000001_mock.sql`).
 
-Pendiente (backend): todo lo marcado en FASE 1–5 más abajo.
+Backend (progreso reciente):
+- Settings: `DATABASE_URL` y `MASTER_DATABASE_URL` ya están declaradas en `Settings` (Pydantic no las ignora).
+- DB: `get_db()` es una dependencia generator válida y aplica `search_path` cuando existe `request.state.tenant_schema`.
+- Auth: `decode_supabase_token()` valida JWT Supabase con `RS256` (JWKS).
+- Tests: se corrigió el hook `pytest_ignore_collect` para la firma nueva (`collection_path`) y se evitó conectar drivers Postgres contra DSNs SQLite en unit tests.
+
+Pendiente (backend): sigue aplicando lo marcado en FASE 1–5 más abajo (TenantMiddleware, CORS dinámico, provisioning y QR).
 
 ## Decisiones confirmadas (Opción A - Owner vía Supabase + QR empleados)
 
@@ -448,10 +454,10 @@ pytest tests/ -v
 - [x] Seed mock preparado
 
 ### FASE 1
-- [ ] Settings actualizado con variables Supabase/tenant/QR
+ - [x] Settings actualizado con variables Supabase/tenant/QR (`.env.example` generado)
 - [ ] Middleware de tenant creado y registrado
 - [ ] CORS dinámico en `main.py`
-- [ ] `search_path` ajustado en `get_db()`
+- [x] `search_path` ajustado en `get_db()` (se aplica cuando `tenant_schema` está resuelto)
 - [ ] Tests básicos pasan (CORS, tenant routing)
 
 ### FASE 2

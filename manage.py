@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import argparse
+import os
 import socket
 import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Iterable
+from collections.abc import Iterable
 
 try:
     from pydantic import BaseModel, ValidationError
@@ -150,8 +151,30 @@ def cmd_test(args: argparse.Namespace) -> int:
     return subprocess.call(cmd, cwd=str(REPO_ROOT))
 
 
+def _cmd_test_with_marker(expr: str, args: argparse.Namespace) -> int:
+    pytest_args = ["-m", expr, *args.pytest_args]
+    cmd = [sys.executable, "-m", "pytest", *pytest_args]
+    return subprocess.call(cmd, cwd=str(REPO_ROOT))
+
+
+def cmd_test_unit(args: argparse.Namespace) -> int:
+    return _cmd_test_with_marker("not integration", args)
+
+
+def cmd_test_integration(args: argparse.Namespace) -> int:
+    return _cmd_test_with_marker("integration", args)
+
+
+def cmd_test_all(args: argparse.Namespace) -> int:
+    # Por defecto corre todo (unit + integración).
+    return cmd_test(args)
+
+
 def cmd_db_check(_: argparse.Namespace) -> int:
-    """Smoke test: conexión a la base de datos (construida desde GCLOUD_* o DATABASE_URL)."""
+    """Smoke test: conexión a la base de datos.
+
+    (Construida desde GCLOUD_* o DATABASE_URL).
+    """
     script = REPO_ROOT / "backend" / "scripts" / "db_connection_test.py"
     if not script.exists():
         print(f"DB CHECK FAIL: script no encontrado: {script}")
@@ -168,6 +191,132 @@ def cmd_cloudsql_check(_: argparse.Namespace) -> int:
         return 1
     cmd = [sys.executable, str(script)]
     return subprocess.call(cmd, cwd=str(REPO_ROOT))
+
+
+def _restore_env_var(name: str, original: str | None) -> None:
+    if original is None:
+        os.environ.pop(name, None)
+    else:
+        os.environ[name] = original
+
+
+def cmd_migrate(args: argparse.Namespace) -> int:
+    """Ejecuta migraciones Alembic: upgrade (por defecto a head).
+
+    Implementación recomendada por Alembic:
+    - alembic.config.Config
+    - alembic.command.upgrade
+    """
+    _load_dotenv_if_available()
+    _add_backend_to_path()
+
+    alembic_ini = REPO_ROOT / "backend" / "alembic.ini"
+    if not alembic_ini.exists():
+        print(f"MIGRATE FAIL: alembic.ini no encontrado: {alembic_ini}")
+        return 1
+
+    try:
+        from alembic import command
+        from alembic.config import Config
+    except Exception as exc:
+        print("MIGRATE FAIL: Alembic no está instalado o no se pudo importar")
+        print(exc)
+        return 1
+
+    revision: str = args.revision
+    db_choice: str = args.db
+    override_url: str | None = args.url
+
+    orig_master = os.environ.get("MASTER_DATABASE_URL")
+    orig_default = os.environ.get("DATABASE_URL")
+    try:
+        if override_url:
+            if db_choice == "master":
+                os.environ["MASTER_DATABASE_URL"] = override_url
+            else:
+                os.environ["DATABASE_URL"] = override_url
+
+        # env.py prioriza MASTER_DATABASE_URL; si queremos migrar "default",
+        # lo vaciamos explícitamente en esta ejecución.
+        if db_choice == "default":
+            os.environ["MASTER_DATABASE_URL"] = ""
+
+        if db_choice == "master":
+            effective = (os.environ.get("MASTER_DATABASE_URL") or "").strip()
+            if not effective:
+                print("MIGRATE FAIL: falta MASTER_DATABASE_URL (o usa --url)")
+                return 1
+        else:
+            effective = (os.environ.get("DATABASE_URL") or "").strip()
+            if not effective:
+                print("MIGRATE FAIL: falta DATABASE_URL (o usa --url)")
+                return 1
+
+        cfg = Config(str(alembic_ini))
+        command.upgrade(cfg, revision)
+        print(f"MIGRATE OK: upgrade a {revision}")
+        return 0
+    finally:
+        _restore_env_var("MASTER_DATABASE_URL", orig_master)
+        _restore_env_var("DATABASE_URL", orig_default)
+
+
+def cmd_makemigrations(args: argparse.Namespace) -> int:
+    """Crea una migración Alembic nueva.
+
+    Equivalente a:
+    - alembic revision -m "..." --autogenerate
+    """
+    _load_dotenv_if_available()
+    _add_backend_to_path()
+
+    alembic_ini = REPO_ROOT / "backend" / "alembic.ini"
+    if not alembic_ini.exists():
+        print(f"MAKEMIGRATIONS FAIL: alembic.ini no encontrado: {alembic_ini}")
+        return 1
+
+    try:
+        from alembic import command
+        from alembic.config import Config
+    except Exception as exc:
+        print("MAKEMIGRATIONS FAIL: Alembic no está instalado " "o no se pudo importar")
+        print(exc)
+        return 1
+
+    message: str = args.message
+    db_choice: str = args.db
+    override_url: str | None = args.url
+
+    orig_master = os.environ.get("MASTER_DATABASE_URL")
+    orig_default = os.environ.get("DATABASE_URL")
+    try:
+        if override_url:
+            if db_choice == "master":
+                os.environ["MASTER_DATABASE_URL"] = override_url
+            else:
+                os.environ["DATABASE_URL"] = override_url
+
+        if db_choice == "default":
+            os.environ["MASTER_DATABASE_URL"] = ""
+
+        if db_choice == "master":
+            effective = (os.environ.get("MASTER_DATABASE_URL") or "").strip()
+            if not effective:
+                print("MAKEMIGRATIONS FAIL: falta MASTER_DATABASE_URL " "(o usa --url)")
+                return 1
+        else:
+            effective = (os.environ.get("DATABASE_URL") or "").strip()
+            if not effective:
+                print("MAKEMIGRATIONS FAIL: falta DATABASE_URL (o usa --url)")
+                return 1
+
+        cfg = Config(str(alembic_ini))
+        command.revision(cfg, message=message, autogenerate=True)
+        print(f"MAKEMIGRATIONS OK: {message}")
+        return 0
+    finally:
+        _restore_env_var("MASTER_DATABASE_URL", orig_master)
+        _restore_env_var("DATABASE_URL", orig_default)
 
 
 def cmd_runserver(args: argparse.Namespace) -> int:
@@ -253,6 +402,39 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.set_defaults(func=cmd_check_imports)
 
+    sp = sub.add_parser(
+        "migrate",
+        help="Ejecuta migraciones Alembic (upgrade)",
+    )
+    sp.add_argument("--db", choices=["master", "default"], default="master")
+    sp.add_argument(
+        "--url",
+        default=None,
+        help="Override URL para esta ejecución",
+    )
+    sp.add_argument(
+        "--revision", default="head", help="Revisión destino (default: head)"
+    )
+    sp.set_defaults(func=cmd_migrate)
+
+    sp = sub.add_parser(
+        "makemigrations",
+        help="Crea una migración Alembic (autogenerate)",
+    )
+    sp.add_argument(
+        "-m",
+        "--message",
+        required=True,
+        help='Mensaje de la migración (equiv. a alembic revision -m "...")',
+    )
+    sp.add_argument("--db", choices=["master", "default"], default="master")
+    sp.add_argument(
+        "--url",
+        default=None,
+        help="Override URL para esta ejecución",
+    )
+    sp.set_defaults(func=cmd_makemigrations)
+
     # Nota: usamos parse_known_args en main() para permitir flags como `-q`
     # sin requerir `--`.
     for name in ("tests", "test"):
@@ -261,8 +443,32 @@ def build_parser() -> argparse.ArgumentParser:
         sp.set_defaults(func=cmd_test)
 
     sp = sub.add_parser(
+        "test-unit",
+        help='Ejecuta solo unit tests (equiv. a pytest -m "not integration")',
+    )
+    sp.add_argument("pytest_args", nargs="*")
+    sp.set_defaults(func=cmd_test_unit)
+
+    sp = sub.add_parser(
+        "test-integration",
+        help="Ejecuta solo integration tests (equiv. a pytest -m integration)",
+    )
+    sp.add_argument("pytest_args", nargs="*")
+    sp.set_defaults(func=cmd_test_integration)
+
+    for name in ("test-all", "all_test"):
+        sp = sub.add_parser(
+            name,
+            help="Ejecuta unit + integration juntos (equiv. a pytest)",
+        )
+        sp.add_argument("pytest_args", nargs="*")
+        sp.set_defaults(func=cmd_test_all)
+
+    sp = sub.add_parser(
         "db-check",
-        help="Prueba conexión a la base de datos (usa GCLOUD_* para construir URL)",
+        help=(
+            "Prueba conexión a la base de datos " "(usa GCLOUD_* para construir URL)"
+        ),
     )
     sp.set_defaults(func=cmd_db_check)
 
@@ -296,7 +502,18 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args, unknown = parser.parse_known_args(argv)
-    if getattr(args, "command", None) in {"tests", "test"} and unknown:
+    if (
+        getattr(args, "command", None)
+        in {
+            "tests",
+            "test",
+            "test-unit",
+            "test-integration",
+            "test-all",
+            "all_test",
+        }
+        and unknown
+    ):
         # Pasar cualquier flag desconocido directamente a pytest
         # (ej. `-q`, `-k`, etc.).
         args.pytest_args = [*getattr(args, "pytest_args", []), *unknown]

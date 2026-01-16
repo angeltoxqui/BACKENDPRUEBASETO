@@ -5,6 +5,11 @@ Resumen
 -------
 Plan alineado con decisiones técnicas actuales: FastAPI, Pydantic v2 (pydantic-settings), SQLAlchemy 2.x y Supabase (Auth + PostgreSQL schema‑per‑tenant). Objetivo inmediato: backend FastAPI multi‑tenant por schema, seguro y con código de negocio sin awareness de tenant.
 
+Estado actual (13 Ene 2026)
+- Seguridad: validación de JWT Supabase vía JWKS (RS256) ya está implementada.
+- DB: `DATABASE_URL`/`MASTER_DATABASE_URL` ya están expuestas en Settings; `get_db()` es dependency generator y soporta `search_path` por request.
+- Testing: se arreglaron bloqueos de pytest por hooks deprecated y se endurecieron tests para entornos SQLite vs Postgres.
+
 1. Visión y objetivo
 - Entregar un backend FastAPI SaaS multi‑tenant (schema‑per‑tenant) con APIs estables, seguridad centralizada (JWKS) y pruebas que garanticen aislamiento entre tenants.
 
@@ -52,5 +57,6 @@ Plan alineado con decisiones técnicas actuales: FastAPI, Pydantic v2 (pydantic-
 - Exposición de `SUPABASE_SERVICE_ROLE_KEY`: usar vault y no loguear.
 
 9. Próximos pasos inmediatos
-- Confirmas que continúe con `TenantMiddleware` y la adaptación de `get_db()` para fijar `search_path` por request.
-
+- Implementar `TenantMiddleware` (resolver `tenant_schema` por Host y/o header en dev) y CORS/TrustedHost dinámicos según `TENANT_*_JSON`.
+- Añadir whitelist/validación del `tenant_schema` contra `public.tenants` antes de fijar `search_path`.
+- Estabilizar `uv run pytest -q` (verde) antes de avanzar a provisioning.
