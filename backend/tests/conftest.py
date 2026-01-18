@@ -34,6 +34,7 @@ def _test_env():
         "ALLOWED_HOSTS",
         '["testserver", "localhost", "127.0.0.1"]',
     )
+    os.environ.setdefault("TENANT_HOST_MAP_JSON", "{}")
 
 
 @pytest.fixture(scope="session")

@@ -11,6 +11,7 @@ import json
 import os
 
 from app.core.config import get_settings
+from app.core.middleware.tenant import TenantMiddleware
 from app.database import _get_master_engine
 from app.models.base import Base
 from app.models.superadmin import SuperAdmin  # noqa: F401
@@ -91,6 +92,8 @@ allowed_hosts = _to_list(getattr(settings, "ALLOWED_HOSTS", [])) or [
 if "testserver" not in allowed_hosts:
     allowed_hosts.append("testserver")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+
+app.add_middleware(TenantMiddleware)
 
 app.include_router(api_router)
 

@@ -421,6 +421,19 @@ ALGORITHM
 - **Resultado:** Tests de `backend/tests/` ejecutados localmente y verdes en el entorno de desarrollo. Se marcó `PBI-0008` como completado y se documentó la resolución en la PBI y en `docs/tests.md`.
 
 -
+## Memory: TenantMiddleware (2026-01-18)
+
+- **Archivos:** `backend/app/core/middleware/tenant.py`, `backend/main.py`, `backend/tests/test_tenant_middleware.py`.
+- **Comportamiento:** `TenantMiddleware` resuelve `tenant_schema` por `TENANT_HOST_MAP_JSON` (Host) o `TENANT_HEADER` (por defecto `X-Tenant-Id`), setea `request.state.tenant_schema` y `request.state.tenant_id`, y valida estado en `public.tenants` cuando hay master DB (403 si `suspended`, 404 si no existe). Si no hay mapa ni header configurado, no impone tenant.
+- **Orden de middlewares:** registrado después de CORS y TrustedHost.
+- **Tests:** unit tests para resolución por Host/header, 404 cuando no existe, y bypass cuando no hay mapa.
+
+## Memory: Tests `get_db` search_path (2026-01-18)
+
+- **Archivos:** `backend/tests/unit/test_search_path.py`.
+- **Comportamiento verificado:** cuando `request.state.tenant_schema` está presente, `get_db()` ejecuta `SELECT set_config('search_path', :sp, true)` con `tenant_schema,public` y commitea; cuando no hay tenant, no ejecuta `set_config`.
+- **Ajuste:** se corrigió el helper de request para no reasignar `request.state` (atributo sin setter) y se añadieron anotaciones de tipo.
+
 ## Memory: Workspace Debug & Test Configuration (2026-01-18)
 
 - **Files updated (workspace):** `/.vscode/launch.json`, `/.vscode/test_launch.json`.
