@@ -60,3 +60,36 @@ Estado actual (13 Ene 2026)
 - Implementar `TenantMiddleware` (resolver `tenant_schema` por Host y/o header en dev) y CORS/TrustedHost dinámicos según `TENANT_*_JSON`.
 - Añadir whitelist/validación del `tenant_schema` contra `public.tenants` antes de fijar `search_path`.
 - Estabilizar `uv run pytest -q` (verde) antes de avanzar a provisioning.
+
+---
+
+Actualización (15 Ene 2026)
+---------------------------
+- Estado: Se aplicaron varios cambios operativos para facilitar testing local y
+	la migración a un flujo de CI más limpio.
+- Cambios realizados:
+	- `Settings` ahora carga por defecto `(.env, .env.docker)` y acepta
+		`SETTINGS_ENV_FILE` para forzar otro archivo de entorno cuando se necesite.
+	- Se añadió soporte para el alias `DOCKER_TEST_MASTER_DATABASE_URL` que
+		puede actuar como `MASTER_DATABASE_URL` en entornos de prueba (docker).
+	- Tests: se dejó el balance entre unit/integración — unit tests usan
+		SQLite por defecto; tests de integración usan `MASTER_DATABASE_URL`.
+	- `manage.py`: simplificación de comandos de test — ahora `test` y `test-all`.
+		(Se eliminaron `test-unit`, `test-integration` y el alias `all_test`).
+	- `pytest.ini` registra el marker `integration` y el test crítico de
+		tenancy fue marcado como tal y adaptado para leer el DSN desde Settings.
+
+- Decisiones tomadas:
+	- Mantener `.env` como fuente principal de configuración; usar `.env.docker`
+		sólo para variables de testing (ej. DSN de Postgres local). `.env.docker`
+		debe ser mínimo y no contener secretos de producción.
+	- No usar `load_dotenv` en runtime: `get_settings()` es la única fuente para
+		settings; se permite elegir el archivo con `SETTINGS_ENV_FILE`.
+
+- Pendientes (prioridad):
+	- Implementar `TenantMiddleware` (resolver tenant por Host/header). 
+	- Implementar `JWKSManager` y dependencias `get_current_user`/
+		`get_current_superadmin` en `backend/app/core/security.py`.
+
+Estos cambios se aplicaron para facilitar pruebas locales con Postgres
+efímero y para mantener las pruebas unitarias rápidas y deterministas.

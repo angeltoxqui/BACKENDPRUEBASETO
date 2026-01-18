@@ -1,7 +1,38 @@
+import os
+from pathlib import Path
+
 import pytest
 from app.core.config import get_settings
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
+
+
+def _read_docker_test_master_dsn() -> str | None:
+    env_dsn = os.environ.get("DOCKER_TEST_MASTER_DATABASE_URL")
+    if env_dsn:
+        return env_dsn
+
+    env_path = Path(__file__).resolve().parents[2] / ".env.docker"
+    if not env_path.exists():
+        return None
+
+    try:
+        with env_path.open() as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("DOCKER_TEST_MASTER_DATABASE_URL"):
+                    parts = line.split("=", 1)
+                    if len(parts) == 2:
+                        v = parts[1].strip()
+                        if v.startswith('"') and v.endswith('"'):
+                            v = v[1:-1]
+                        return v
+    except Exception:
+        return None
+
+    return None
 
 
 @pytest.mark.integration
@@ -11,14 +42,18 @@ def test_create_new_tenant_schema():
     y que hereda las tablas y FKs correctamente.
     """
     settings = get_settings()
-    if not settings.MASTER_DATABASE_URL:
+    master_dsn = settings.MASTER_DATABASE_URL
+    if master_dsn and "YOUR_PROJECT_REF" in master_dsn:
+        master_dsn = _read_docker_test_master_dsn()
+
+    if not master_dsn:
         raise RuntimeError(
             "MASTER_DATABASE_URL is required for integration tests. "
             "Provide DOCKER_TEST_MASTER_DATABASE_URL in .env.docker "
             "or set MASTER_DATABASE_URL."
         )
 
-    engine = create_engine(settings.MASTER_DATABASE_URL)
+    engine = create_engine(master_dsn)
     TestingSessionLocal = sessionmaker(
         autocommit=False,
         autoflush=False,

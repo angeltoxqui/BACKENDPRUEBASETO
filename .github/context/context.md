@@ -58,3 +58,70 @@ Notas operativas:
 - `db-check` intenta usar `psycopg` (psycopg3) y, si no está disponible, `psycopg2`.
 - El chequeo redacta la contraseña en los logs (muestra `***`).
     Alternativas: usar formato libpq (clave=valor) o variables de entorno separadas para las
+
+---
+
+Actualización (15 Ene 2026)
+---------------------------
+Cambios recientes aplicados al repositorio y estado operativo:
+
+- Configuración/Settings:
+  - `Settings` ahora carga `(.env, .env.docker)`. Si existe `.env.docker`,
+    sus claves sobreescriben las de `.env` cuando coinciden.
+  - Se añadió `SETTINGS_ENV_FILE` para forzar un archivo distinto en tiempo de
+    ejecución (útil en CI o para pruebas locales dirigidas).
+  - Se soporta el alias `DOCKER_TEST_MASTER_DATABASE_URL` para proveer el
+    `MASTER_DATABASE_URL` en entornos Docker de prueba.
+
+- Tests y flujo local:
+  - Unit tests se mantienen usando SQLite (rápidos). Tests de integración
+    están marcados con `@pytest.mark.integration` y usan la DB indicada por
+    `MASTER_DATABASE_URL`.
+  - `pytest.ini` añade el marker `integration` y `manage.py` expone
+    actualmente los comandos `test` y `test-all` para ejecutar la suite.
+
+- Documentación y operativa:
+  - `.env.example` actualizado con notas sobre `.env.docker`, `SETTINGS_ENV_FILE`
+    y la recomendación de mantener `.env.docker` mínimo (solo DSN de pruebas).
+  - Instrucciones claras añadidas para levantar Postgres Docker y re-ejecutar
+    scripts de init (`docker compose down -v` + `docker compose up -d`).
+
+- Decisiones clave:
+  - No usar `load_dotenv` en runtime; `get_settings()` será la única forma de
+    obtener configuración desde código.
+  - Mantener separación clara entre `.env` (producción/dev) y `.env.docker`
+    (pruebas locales/CI) para evitar fugas de secretos.
+
+Pendientes destacados:
+  - Implementar `TenantMiddleware` (resolver tenant por Host/header).
+  - Completar `JWKSManager` y dependencias de autorización.
+
+Esto resume el trabajo aplicado hasta la fecha y las decisiones tomadas para
+hacer las pruebas locales reproducibles y seguras.
+
+--
+
+Nota sobre ejecución de tests locales (16 Ene 2026):
+
+- Si usas `SETTINGS_ENV_FILE` para forzar un archivo de entorno, asegúrate de
+  que ese archivo incluya todas las variables necesarias para las pruebas,
+  p. ej. `SUPER_ADMIN_USER` y `SUPER_ADMIN_PASSWORD`. Si `SETTINGS_ENV_FILE`
+  apunta a `.env.docker`, este archivo debe contener las credenciales de
+  superadmin de prueba (no usar esas credenciales en producción).
+
+- Ejemplo mínimo recomendado en `.env.docker` para CI/local:
+  - `DOCKER_TEST_MASTER_DATABASE_URL="postgresql://postgres:postgres@localhost:5432/app_db"`
+  - `SUPER_ADMIN_USER=testadmin`
+  - `SUPER_ADMIN_PASSWORD=testpass123`
+  - `SETTINGS_ENV_FILE=.env.docker`
+
+- Flujo para repro local (resetea DB inits si hace falta):
+  ```bash
+  docker compose down -v
+  docker compose up -d
+  setx SETTINGS_ENV_FILE .env.docker  # Windows (cerrar/abrir shell)
+  python manage.py test  # usa pytest flags si necesitas filtrar
+  ```
+
+Esto ayuda a evitar fallos como "Credenciales inválidas" o errores DNS por
+usar un `.env` incompleto cuando se fuerza otro archivo de settings.

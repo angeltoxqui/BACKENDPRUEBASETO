@@ -1,0 +1,385 @@
+
+# OpenMemory — backend-setoi (SETOI)
+
+## Overview
+- Repo backend-only para SETOI (FastAPI + SQLAlchemy 2.x + Pydantic v2) orientado a Supabase.
+- Objetivo arquitectónico: multi‑tenant **schema-per-tenant** (p. ej. `tenant_000001`) con *switching* por request via `search_path`.
+- Auth: JWT de Supabase (RS256/ES256) validado con JWKS (no secretos HS256 en producción).
+
+## Arquitectura (alto nivel)
+- **Entry point**: `backend/main.py` crea la app FastAPI, registra middleware y monta routers bajo `/api/v1`.
+- **Config**: `backend/app/core/config.py` define `Settings` (pydantic-settings) y `get_settings()` (cacheado).
+- **DB**: `backend/app/database.py` expone dependencias `get_db()` (tenant) y `get_master_db()` (schema `public`).
+- **Seguridad**:
+	- `backend/app/core/security/jwks.py` implementa `JWKSManager` + `decode_supabase_token()`.
+	- `backend/app/core/security/deps.py` implementa dependencias FastAPI (`get_current_user`, `get_current_superadmin`).
+
+## Multi‑tenancy (schema-per-tenant)
+
+### Concepto
+- Cada request debe resolverse a un `tenant_schema` (ej. `tenant_000001`).
+- Para ejecutar queries sin prefijar tablas, el backend ajusta el `search_path` por sesión: `"<tenant_schema>,public"`.
+
+### Implementación actual
+- `backend/app/database.py` aplica tenancy en `get_db(request)`:
+	- si `request.state.tenant_schema` está seteado, ejecuta:
+		- `SELECT set_config('search_path', :sp, true)` con parámetros.
+		- `commit()` para materializar el `search_path` en la sesión.
+
+### Punto crítico
+- `request.state.tenant_schema` debe ser seteado por middleware (o por fixture en tests). Si no existe, `get_db()` no cambia `search_path`.
+- Mantener `set_config` parametrizado (evitar concatenación sin whitelist).
+
+## Seguridad y Auth (Supabase JWKS)
+
+### Validación JWT
+- Se valida el token `Authorization: Bearer <token>` con JWKS del proyecto Supabase.
+- `JWKSManager` encapsula `PyJWKClient` para resolver la clave pública por `kid`.
+- `decode_supabase_token()` debe validar al menos:
+	````markdown
+
+	# OpenMemory — backend-setoi (SETOI)
+
+	## Overview
+	 - Repo backend-only para SETOI (FastAPI + SQLAlchemy 2.x + Pydantic v2) orientado a Supabase.
+	 - Objetivo arquitectónico: multi‑tenant **schema-per-tenant** (p. ej. `tenant_000001`) con *switching* por request via `search_path`.
+	 - Auth: JWT de Supabase (RS256/ES256) validado con JWKS (no secretos HS256 en producción).
+
+	## Arquitectura (alto nivel)
+	 - **Entry point**: `backend/main.py` crea la app FastAPI, registra middleware y monta routers bajo `/api/v1`.
+	 - **Config**: `backend/app/core/config.py` define `Settings` (pydantic-settings) y `get_settings()` (cacheado).
+	 - **DB**: `backend/app/database.py` expone dependencias `get_db()` (tenant) y `get_master_db()` (schema `public`).
+	 - **Seguridad**:
+	 	- `backend/app/core/security/jwks.py` implementa `JWKSManager` + `decode_supabase_token()`.
+	 	- `backend/app/core/security/deps.py` implementa dependencias FastAPI (`get_current_user`, `get_current_superadmin`).
+
+	## Multi‑tenancy (schema-per-tenant)
+
+	### Concepto
+	 - Cada request debe resolverse a un `tenant_schema` (ej. `tenant_000001`).
+	 - Para ejecutar queries sin prefijar tablas, el backend ajusta el `search_path` por sesión: `"<tenant_schema>,public"`.
+
+	### Implementación actual
+	 - `backend/app/database.py` aplica tenancy en `get_db(request)`:
+	 	- si `request.state.tenant_schema` está seteado, ejecuta:
+	 		- `SELECT set_config('search_path', :sp, true)` con parámetros.
+	 		- `commit()` para materializar el `search_path` en la sesión.
+
+	### Punto crítico
+	 - `request.state.tenant_schema` debe ser seteado por middleware (o por fixture en tests). Si no existe, `get_db()` no cambia `search_path`.
+	 - Mantener `set_config` parametrizado (evitar concatenación sin whitelist).
+
+	## Seguridad y Auth (Supabase JWKS)
+
+	### Validación JWT
+	 - Se valida el token `Authorization: Bearer <token>` con JWKS del proyecto Supabase.
+	 - `JWKSManager` encapsula `PyJWKClient` para resolver la clave pública por `kid`.
+	 - `decode_supabase_token()` debe validar al menos:
+	 	- Firma (key del JWKS)
+	 	- `iss` (issuer)
+	 	- `aud` (audience)
+	 	- `exp` (expiración)
+
+	### Superadmin
+	 - `get_current_superadmin()` (en `backend/app/core/security/deps.py`) verifica en `public.superadmins` usando `get_master_db()`.
+
+	### Regla de oro
+	 - La `service_role` key de Supabase **solo** en backend (nunca frontend).
+
+	## Configuración (Settings)
+
+	### Fuente de settings
+	 - Soporta `.env` y `.env.docker` y un selector de archivo (`SETTINGS_ENV_FILE`) para fijar qué env file leer.
+
+	### Variables clave (no exhaustivo)
+	 - `MASTER_DATABASE_URL` (public/master)
+	 - Supabase:
+	 	- `SUPABASE_URL`
+	 	- `SUPABASE_JWKS_URL` (o derivable desde `SUPABASE_URL`)
+	 	- `JWKS_CACHE_TTL`
+	 - Tenant routing:
+	 	- `TENANT_HOST_MAP_JSON`, `TENANT_ORIGINS_JSON`, `ALLOWED_HOSTS`
+
+	 - Router raíz: `backend/app/routers/__init__.py` define `api_router = APIRouter(prefix="/api/v1")`.
+
+	## Testing
+
+	### Estrategia
+	 - Unit tests rápidos con SQLite y dependency overrides.
+	 - Integration tests marcados con `@pytest.mark.integration` (p. ej. para validar RPC y/o Postgres real).
+
+	### Puntos importantes
+	 - `backend/tests/conftest.py`:
+	 	- setea env vars por defecto para suite.
+	 	- sobreescribe dependencias `get_db` / `get_master_db` en la app para aislar DB.
+	 	- separa unit (SQLite) vs integration (DSN real).
+
+	 - Preferir dependencias FastAPI (`Depends(...)`) en vez de validaciones ad-hoc dentro de routers.
+	 - Mantener separación: `master/public` (platform) vs `tenant_schema` (datos de tienda).
+	 - Evitar “best practices genéricas”: antes de cambiar arquitectura, buscar patrones existentes en el repo.
+
+	## Referencias (oficiales)
+	 - FastAPI — Bigger Applications / APIRouter: https://fastapi.tiangolo.com/tutorial/bigger-applications/
+	 - SQLAlchemy 2.0 — Session/transactions y `text()`: https://docs.sqlalchemy.org/en/20/
+	 - Pydantic Settings — env_file / SettingsConfigDict: https://docs.pydantic.dev/latest/concepts/pydantic_settings/
+	 - PyJWT — `PyJWKClient`: https://github.com/jpadilla/pyjwt
+	 - Supabase — JWKS endpoint: `https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json`
+
+	## Pendientes (próximo sprint técnico)
+	 - Completar/validar `TenantMiddleware` (resolver `tenant_schema` por Host/header y setear `request.state.tenant_schema`).
+	 - Endpoints provisioning superadmin (RPC `create_store_tenant`) + tests.
+	 - Revisar por qué `docker compose up -d --build` terminó con exit code 2 (si aplica al flujo local).
+
+	 - [Leave blank - user populates]
+
+	## User Preferences (project-specific)
+
+
+	> Nota: Esta entrada se guardó en `openmemory.md` como `user_preference` para este repositorio. No se almacenaron secretos.
+
+	### Actualización del usuario (2026-01-18)
+
+	- **Preferencia añadida:** El usuario indica que NO detendrá su instancia local de Docker/Postgres que escucha en el puerto `5432`. Por tanto, el proyecto debe evitar mapear el puerto host `5432` para su servicio `db_local`.
+	- **Acción requerida:** Cambiar el mapeo de puertos en `docker-compose.yml` del proyecto para usar, por ejemplo, `5433:5432` (host:container) u otro puerto disponible en la máquina del usuario, o parametrizarlo vía `.env`.
+	- **Razonamiento:** Mantener la instancia local en `5432` y evitar conflictos con el contenedor del proyecto facilita desarrollo paralelo de otros proyectos en la misma máquina.
+
+	> Esta preferencia es `project-specific` y fue registrada en `openmemory.md` para futuras decisiones de configuración y despliegue local.
+
+	## .github/context — Resumen añadido automáticamente
+
+	 - **Archivos leídos:**
+	 	- `.github/context/context.md` — Resumen del propósito del proyecto, stack, variables clave, estado actual (13 Ene 2026) y pendientes inmediatos (TenantMiddleware, provisioning).
+	 	- `.github/context/context.instructions.md` — Instrucciones sintetizadas sobre arquitectura, seguridad y tareas prioritarias (implementación JWKS, TenantMiddleware, endpoints de provisioning).
+	 	- `.github/context/context.full.instructions.md` — Contexto completo con decisiones estratégicas, estructura del repo y recomendaciones operativas (SQL, storage, tests).
+
+	 - **Hallazgos clave:**
+	 	- El proyecto está orientado a multi‑tenancy por `schema-per-tenant` usando `search_path` por request.
+	 	- JWKS (Supabase) y `public.create_store_tenant(...)` ya existen; falta integrar `TenantMiddleware` y dependencias de JWT en el backend.
+	 	- Variables `.env` críticas: `TENANT_HOST_MAP_JSON`, `TENANT_ORIGINS_JSON`, `SUPABASE_JWKS_URL`, `MASTER_DATABASE_URL`.
+	 	- Hay recomendaciones concretas para parchear `backend/tests/db_init/01_schema.sql` si se usan imágenes Postgres 15 vs 17.
+
+	 - **Acción realizada:** se generó `openmemory_context_memory.md` con la memoria consolidada y metadata git (branch `feature-supabase`, commit `277c6671...`).
+
+	- **Acción reciente (17 Ene 2026):** simplificación de comandos de test en `manage.py`.
+	  - Eliminados: `test-unit`, `test-integration`, `all_test`.
+	  - Conservados: `test`, `test-all`.
+	  - Motivo: reducir confusión y mantener un único entrypoint para ejecutar la suite (con soporte para pasar flags a `pytest`).
+	  - Archivos modificados: `manage.py`, `docs/tests.md`, varias entradas en `.github/context` y `.github/plans`.
+	  - Referencia: cambio aplicado en branch `feature-supabase`.
+
+	 > Nota: No se han hallado secretos en estos archivos. Evitar almacenar claves sensibles en la memoria; documentarlas en `.env.example` en su lugar.
+
+	## docker-compose — Cambios recientes
+
+	 - **Archivo:** `docker-compose.yml` (servicio `db_local`)
+	 - **Cambios aplicados:**
+	 	- Mapeo de puertos cambiado a `5433:5432` (host:container) para evitar conflicto con instancias locales que usan `5432`.
+	 	- Añadida declaración de volumen nombrado `pgdata:` y referencia `- pgdata:/var/lib/postgresql/data` para persistencia de datos PostgreSQL.
+	 	- Montaje de scripts de inicialización: `./backend/tests/db_init` → `/docker-entrypoint-initdb.d:ro` (los scripts se ejecutan al crear el contenedor si la DB está vacía).
+	 	- Imagen fijada a `postgres:15` (compatibilidad con scripts provistos en `backend/tests/db_init`).
+	 	- Imagen fijada a `postgres:17` (actualizado el 2026-01-17 para compatibilidad con el volcado SQL generado desde PostgreSQL 17; evita el error `unrecognized configuration parameter "transaction_timeout"`).
+
+	 - **Motivación / impacto:**
+	 	- Persistencia: el volumen `pgdata` previene pérdida de datos entre reinicios y evita volúmenes anónimos.
+	 	- Desarrollo local: reubicar el puerto en `5433` evita colisiones con un Postgres local en `5432`.
+	 	- Inicialización: los scripts de `db_init` permiten poblar la DB demo y ejecutar bootstrap SQL automáticamente en contenedores nuevos; ojo con compatibilidad SQL entre versiones (PG15 vs PG17).
+
+	 - **Acción recomendada:** Si usas la máquina con un Postgres local en `5432`, usar este `docker-compose` tal cual; si deseas exponer en `5432`, primero parar la instancia local o cambiar el mapeo.
+
+## Memory: Corrección docker-compose (2026-01-18)
+
+- **Resumen:** Se corrigió `docker-compose.yml` para eliminar la clave obsoleta `version` y declarar el volumen nombrado `pgdata` usado por el servicio `db_local`.
+- **Motivo:** Docker Compose moderno emite una advertencia sobre `version` (Compose spec unifica versiones). El servicio fallaba con "service \"db_local\" refers to undefined volume pgdata" porque `pgdata` no estaba declarado en la sección `volumes`.
+- **Acción aplicada:** editar `docker-compose.yml`: eliminar `version: ...` y añadir al final:
+
+	volumes:
+		pgdata:
+
+- **Impacto:** evita el error de proyecto inválido al ejecutar `docker compose down -v` y garantiza persistencia de datos Postgres en el volumen `pgdata`.
+- **Recomendación operativa:** recrear el volumen si es necesario con `docker volume create pgdata` o ejecutar `docker compose up -d` para que Compose cree el volumen nombrado.
+- **Contexto:** cambio aplicado en branch `feature-supabase` (fecha 2026-01-18). No se almacenaron secretos.
+
+
+	 ### Actualización breve (17 Ene 2026)
+
+	 - Confirmado: `docker-compose.yml` contiene la declaración de volumen nombrado `pgdata:` en la sección `volumes` y la referencia `- pgdata:/var/lib/postgresql/data` en el servicio `db_local`.
+	 - Esta entrada se añadió al OpenMemory para dejar constancia del cambio de infraestructura local y su motivación (persistencia y evitar volúmenes anónimos).
+
+	 ## Project Snapshot (16 de enero de 2026)
+
+	 - **Propósito:** punto de partida para continuar en otra conversación y depurar los tests de integración.
+	 - **Estado crítico:** las pruebas de integración están bloqueadas por el SQL de inicialización incluido en `backend/tests/db_init/01_schema.sql`, que proviene de un volcado de `pg_dump` de PostgreSQL 17.
+
+	 - **Problemas detectados:**
+	 	- `SET transaction_timeout = 0;` — parámetro introducido en PostgreSQL 17; causa `unrecognized configuration parameter "transaction_timeout"` al ejecutar el SQL en Postgres 15 (imagen usada para tests).
+	 	- `GRANT ALL ON SCHEMA public TO cloudsqlsuperuser;` — concede a la role `cloudsqlsuperuser` (rol gestionado por Cloud SQL). En Postgres local/estándar esa role no existe y el `GRANT` falla.
+
+	 - **Cambios ya aplicados en el repo:**
+	 	- `backend/app/core/config.py`: mejora en la carga de settings para soportar `DOCKER_TEST_MASTER_DATABASE_URL` y `.env.docker` (prioriza DSN de tests cuando corresponde).
+	 	- `backend/tests/test_tenancy.py`: adaptado para leer el DSN de `.env.docker` cuando `MASTER_DATABASE_URL` contiene placeholder.
+	 	- `docker-compose.yml`: remapeo de puerto host `5433:5432` para evitar conflicto local.
+
+	 - **Archivo que requiere parche inmediato:** `backend/tests/db_init/01_schema.sql` — eliminar o condicionar líneas incompatibles.
+
+	 - **Parche recomendado (ejemplo seguro):**
+
+	 	1) Eliminar la línea incompatible:`SET transaction_timeout = 0;`
+
+	 	2) Reemplazar el `GRANT` por un bloque condicional para evitar fallo si el role no existe:
+
+	 	```sql
+	 	DO $$ BEGIN
+	 		IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='cloudsqlsuperuser') THEN
+	 			EXECUTE 'GRANT ALL ON SCHEMA public TO cloudsqlsuperuser';
+	 		END IF;
+	 	END $$;
+	 	```
+
+		## Uso del agente y sus skills
+
+		- **Rol del agente:** actúa como pair-programmer: explica cambios, pide confirmación antes de ejecutar y aplica cambios de forma incremental.
+		- **Reglas clave (resumen de `.github/copilot-instructions.md`):**
+			- Explicar antes de ejecutar y pedir aprobación explícita para cambios no triviales.
+			- No efectuar cambios destructivos sin permiso; avisar y proponer rollback.
+			- Priorizar enfoque pedagógico: pasos incrementales, ejemplos comentados y referencias.
+			- Seguridad: nunca almacenar secretos en el repo; usar `.env.example` y secrets managers.
+		- **Skills / herramientas que el agente usa en este repo:**
+			- Lectura: `read_file`, `file_search`, `grep_search` para analizar código y contexto.
+			- Escritura/edición: `apply_patch` para editar archivos (diffs mínimos y dirigidos).
+			- Gestión de tareas: `manage_todo_list` para plan y seguimiento de pasos.
+			- Ejecución: `run_in_terminal` / `run_task` para ejecutar comandos, tests y builds cuando el entorno lo permita.
+			- Búsqueda documental: `mcp_context7_get-library-docs` / web-search para validar prácticas (p.ej. JWKS, Supabase).
+			- Inspección: `get_errors` para revisar errores de compilación/test tras cambios.
+		- **Flujo operativo del agente:**
+			1. Buscar contexto y preferencias del proyecto (openmemory + instrucciones).  
+			2. Proponer cambio y esperar aprobación.  
+			3. Aplicar parche(es) mínimos con `apply_patch`.  
+			4. Ejecutar pruebas/chequeos apropiados.  
+			5. Actualizar `openmemory.md` y la lista de TODOs (`manage_todo_list`) con lo realizado.
+		- **Nota sobre secretos:** el agente detecta patrones de secretos y se niega a almacenarlos; si se requiere almacenar, propondrá redacción en `.env.example` y uso de secrets manager.
+
+
+	 	- Estado: aplicado el 2026-01-17 en `backend/tests/db_init/01_schema.sql` (para que la inicialización no falle en Postgres local sin la role de Cloud SQL).
+
+	 	- **Siguentes pasos recomendados (ordenados):**
+	 	1) Aplicar el parche al archivo `backend/tests/db_init/01_schema.sql` (eliminar `transaction_timeout`, condicionar `GRANT`).
+	 	2) Recrear contenedores/volúmenes Docker para re-ejecutar los scripts de inicialización:
+
+	 	```powershell
+	 	docker compose down -v
+	 	docker compose up -d --build
+	 	```
+
+	 	3) Ejecutar la suite de integración (ejemplo):
+
+	 	```powershell
+	 	pytest -m integration -q
+	 	```
+
+	 	4) Si todo pasa, documentar el cambio en la sección `openmemory.md` y en el commit message (breve explicación técnica).
+
+	 	- **Notas/justificación (fuentes):** búsquedas en la documentación pública y posts comunitarios confirman que `transaction_timeout` es nuevo en PG17 (no existe en PG15) y que `cloudsqlsuperuser` es una role de Cloud SQL. Por eso es seguro y apropiado eliminar/condicionar esas líneas para uso en entornos locales con Postgres 15.
+
+	 	- **Objetivo de la memoria:** iniciar la próxima conversación desde este estado (archivar el bloqueo y la solución propuesta), para que la depuración se reinicie aquí sin repetir diagnóstico.
+
+
+	 **Actualización 2026-01-17 — Secrets y docker run**
+
+	 - **Resumen:** Se prepara una opción segura para pasar la contraseña de Postgres mediante un archivo (simulando Docker Secrets) para no guardar `POSTGRES_PASSWORD` en texto plano.
+	 - **Ejemplo `docker run` (automatización):**
+	   - Crear archivo secreto local: crear `./secrets/postgres-passwd` con la contraseña (solo lectura).
+	   - Ejecutar:
+	     `docker run -d --name db_local -p 5433:5432 -v ./backend/tests/db_init:/docker-entrypoint-initdb.d:ro -v ./secrets/postgres-passwd:/run/secrets/postgres-passwd:ro -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD_FILE=/run/secrets/postgres-passwd postgres:17`
+	 - **Ejemplo `docker-compose` (bind-mount de secret):**
+	   ```yaml
+	   services:
+	     db_local:
+	       image: postgres:17
+	       environment:
+	         POSTGRES_USER: postgres
+	         POSTGRES_PASSWORD_FILE: /run/secrets/postgres-passwd
+	       volumes:
+	         - ./backend/tests/db_init:/docker-entrypoint-initdb.d:ro
+	         - ./secrets/postgres-passwd:/run/secrets/postgres-passwd:ro
+	       ports:
+	         - "5433:5432"
+	   ```
+	 - **Notas:**  
+	   - Este enfoque usa un bind‑mount para simular `POSTGRES_PASSWORD_FILE` en entornos no‑swarm; en despliegues productivos usar Docker Secrets/secret manager.  
+	   - Si quieres re‑inicializar la DB con la nueva contraseña desde `POSTGRES_PASSWORD` (sin ALTER USER), ejecutar `docker compose down -v` y luego `docker compose up -d --build` para recrear el volumen.
+
+	 **Actualización 2026-01-18 — Diagnóstico: `password authentication failed` (Docker + Postgres)**
+
+	 - **Síntoma:** el contenedor inicia OK (incluye ejecución de `/docker-entrypoint-initdb.d`), pero aparecen `FATAL: password authentication failed for user "postgres"` desde conexiones externas.
+	 - **Hechos confirmados:** los scripts `backend/tests/db_init/*.sql` crean roles/tablas de la app, pero no cambian la contraseña del rol `postgres`.
+	 - **Causa probable (evita loops):** cuando se usa `env_file: .env` en Docker Compose, los valores pueden inyectarse *tal cual* (incluyendo comillas). Si en `.env` se define `POSTGRES_PASSWORD="..."`, el valor real dentro del contenedor puede incluir las comillas; cualquier cliente que use la contraseña sin comillas fallará (y viceversa).
+	 - **Cómo verificar sin suposiciones:**
+	   - Ver el valor exacto en el contenedor: `docker compose exec db_local printenv POSTGRES_PASSWORD`.
+	   - Si hay duda por escapes, inspeccionar con: `docker compose exec db_local bash -lc 'printf "%q\\n" "$POSTGRES_PASSWORD"'`.
+	   - Probar auth desde dentro del contenedor (descarta red/pg_hba): `docker compose exec -e PGPASSWORD="$POSTGRES_PASSWORD" db_local psql -U postgres -d "$POSTGRES_DB" -c "select 1"`.
+	 - **Fix recomendado:** evitar comillas en `POSTGRES_PASSWORD` cuando se use `env_file`, o migrar a `POSTGRES_PASSWORD_FILE` (y **no** definir `POSTGRES_PASSWORD`, son exclusivas).
+	 - **Nota importante:** el entrypoint de la imagen de Postgres solo aplica `POSTGRES_*` al inicializar un datadir vacío; si el volumen ya existe, cambiar `.env` no cambia la contraseña. En ese caso: `ALTER USER postgres ...` o recrear volumen (`docker compose down -v`).
+
+	````
+
+## Debug: ValidationError durante colección de tests (Pydantic Settings)
+
+- **Fecha:** 2026-01-18
+- **Síntoma:** `pytest` se interrumpe en la fase de colección con un error de validación de Pydantic:
+
+```
+pydantic_core._pydantic_core.ValidationError: 2 validation errors for Settings
+SECRET_KEY
+	Field required [type=missing, input_value={}, input_type=dict]
+ALGORITHM
+	Field required [type=missing, input_value={}, input_type=dict]
+```
+
+- **Evidencia en el repo:** la traza muestra que la instancia de `Settings` ocurre en `backend/app/core/security/jwks.py` (llamada `settings = get_settings()`), que a su vez invoca `get_settings()` en `backend/app/core/config.py`. La validación sucede en tiempo de importación, por lo que `pytest` falla durante la recolección porque importa el módulo de seguridad.
+
+- **Causa raíz:** se está instanciando/validando el modelo de configuración (`Settings`) a nivel de módulo durante la importación. Pydantic exige que campos requeridos sin valores por defecto (p. ej. `SECRET_KEY`, `ALGORITHM`) existan en el entorno o en el archivo `.env` configurado. Al no encontrarlos, la validación falla inmediatamente.
+
+- **Impacto:** cualquier test que importe módulos que hagan `from app.core.security import ...` fallará en la fase de import/colección si las variables de entorno no están definidas. Esto bloquea la ejecución de la suite completa.
+
+- **Soluciones recomendadas:**
+	- Corto plazo (para ejecutar tests ahora):
+		- Exportar `SECRET_KEY` y `ALGORITHM` en el entorno antes de ejecutar `pytest` (o en PowerShell):
+
+			```powershell
+			$env:SECRET_KEY = "test-secret"; $env:ALGORITHM = "HS256"; uv run manage.py test-all
+			```
+
+		- Alternativa: añadir un `.env.test` con estas claves y hacer que `get_settings()` lo use cuando `PYTEST_CURRENT_TEST` o una variable `SETTINGS_ENV_FILE` indique entorno de test.
+
+	- Medio/largo plazo (más robusto):
+		- Evitar instanciar `Settings` en el nivel de módulo. Hacer la carga de settings perezosa dentro de funciones o dependencias (`get_settings()` que cachea), y garantizar que los tests puedan parchear o inyectar valores antes de la importación.
+		- En tests, usar fixtures que llamen a `monkeypatch.setenv('SECRET_KEY', 'x')` antes de importar los módulos que validan `Settings`, o parchear `app.core.config.get_settings` para devolver una instancia con valores de prueba.
+		- Proveer valores por defecto no sensibles en `Settings` cuando tenga sentido, o marcar campos opcionales si la aplicación puede arrancar sin ellos.
+
+- **Registro de la acción:** esta entrada documenta el hallazgo y las recomendaciones; no se almacenaron secretos reales en el repo. Revisar y aplicar la estrategia preferida (parche de tests o refactor de carga de settings) en la siguiente iteración.
+
+### Git metadata usada para este diagnóstico
+
+- **Branch:** feature-supabase
+- **Commit (short):** 277c667
+- **Remote (origin):** https://github.com/RootWaveAgency/backend-setoi.git
+
+## Patch aplicado 2026-01-18 — `01_schema.sql`
+
+- **Acción:** Eliminada la línea `SET transaction_timeout = 0;` del archivo `backend/tests/db_init/01_schema.sql`.
+- **Motivo:** `transaction_timeout` es un parámetro introducido en PostgreSQL 17; provoca `unrecognized configuration parameter` en Postgres 15 al ejecutar el dump restaurado con clientes `pg_dump`/`psql` 17.
+- **Impacto:** Evita fallos de inicialización en entornos locales con Postgres 15 (por ejemplo el contenedor `db_local` configurado en `docker-compose.yml`).
+- **Verificación:** Búsqueda en el repo y en documentación oficial confirma que `transaction_timeout` es PG17-only; no quedaron otras ocurrencias en los scripts de inicialización.
+
+## Adopción de PBIs (Product Backlog Items)
+
+- **Decisión (2026-01-18):** adoptaremos un sistema sencillo de PBIs en Markdown para planificar y priorizar trabajo en este repositorio.
+- **Ubicación:** `.github/plans/tasks/` — contendrá `task.md` (guía), `prd.md` (PRD resumen) y un archivo markdown por PBI (`PBI-0001-*.md`).
+- **Formato:** ID, Título, Estado, Prioridad, Owner, Estimate, Acceptance Criteria, Definition of Done.
+- **Motivación:** mayor trazabilidad y control antes de abrir Issues/Boards; útil para reviews y auditoría del plan.
+
+
+
+
+
+

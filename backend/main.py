@@ -7,6 +7,7 @@ Arquitectura:
 """
 
 from contextlib import asynccontextmanager
+import json
 import os
 
 from app.core.config import get_settings
@@ -45,7 +46,19 @@ async def lifespan(app: FastAPI):
 def _to_list(value):
     if not value:
         return []
+    # Strings: aceptar JSON (p.ej. '["a","b"]' o '{"k":"v"}'), CSV, o formularios
     if isinstance(value, str):
+        s = value.strip()
+        if s.startswith("[") or s.startswith("{"):
+            try:
+                parsed = json.loads(s)
+                if isinstance(parsed, list):
+                    return [str(p).strip() for p in parsed if p is not None]
+                if isinstance(parsed, dict):
+                    return [str(v).strip() for v in parsed.values() if v is not None]
+            except Exception:
+                # fallthrough: tratar como CSV
+                pass
         return [p.strip() for p in value.split(",") if p.strip()]
     return list(value)
 
@@ -74,6 +87,9 @@ allowed_hosts = _to_list(getattr(settings, "ALLOWED_HOSTS", [])) or [
     "localhost",
     "127.0.0.1",
 ]
+# Permitir el host que TestClient usa por defecto para evitar 400 en tests
+if "testserver" not in allowed_hosts:
+    allowed_hosts.append("testserver")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
 app.include_router(api_router)

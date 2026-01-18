@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Annotated
 
 import jwt
+import os
 from app.core.config import get_settings
 from app.database import get_master_db
 from app.models.base import Base
@@ -89,8 +90,16 @@ def superadmin_login(req: SuperAdminLoginReq, db: Session = Depends(get_master_d
     Si no coincide, busca en la tabla superadmins.
     """
     # 1. Verificar credenciales de .env (superadmin "root")
-    env_user = getattr(settings, "SUPER_ADMIN_USER", None)
-    env_pass = getattr(settings, "SUPER_ADMIN_PASSWORD", None)
+    # Leer credenciales desde settings si están disponibles; si no, fallback a
+    # las variables de entorno directas. Esto protege contra problemas de
+    # orden de importación durante los tests (p. ej. settings cacheado antes
+    # de que conftest establezca vars de entorno).
+    env_user = getattr(settings, "SUPER_ADMIN_USER", None) or os.environ.get(
+        "SUPER_ADMIN_USER"
+    )
+    env_pass = getattr(settings, "SUPER_ADMIN_PASSWORD", None) or os.environ.get(
+        "SUPER_ADMIN_PASSWORD"
+    )
 
     if env_user and env_pass and req.username == env_user and req.password == env_pass:
         token = create_access_token({"sub": req.username, "type": "env_superadmin"})

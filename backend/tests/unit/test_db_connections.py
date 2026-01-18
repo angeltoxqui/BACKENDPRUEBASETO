@@ -6,9 +6,17 @@ def _is_placeholder(val: str) -> bool:
     if not val:
         return True
     low = val.lower()
-    return (
-        "your_password" in low or "your_password" in val or val.strip().startswith("<")
+    placeholder_tokens = (
+        "your_password",
+        "your_project_ref",
+        "your_project",
+        "yourproject",
     )
+    if any(tok in low for tok in placeholder_tokens):
+        return True
+    if val.strip().startswith("<"):
+        return True
+    return False
 
 
 @pytest.mark.parametrize("env_var", ["DATABASE_URL", "MASTER_DATABASE_URL"])

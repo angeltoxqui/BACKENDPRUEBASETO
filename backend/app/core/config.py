@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 import os
 
 from pydantic import AliasChoices, Field
@@ -98,7 +99,7 @@ class Settings(BaseSettings):
     VOUCHER_BUCKET_ENDPOINT: str | None = None
     # Configuración Pydantic V2 (Reemplaza a class Config)
     model_config = SettingsConfigDict(
-        env_file=(".env", ".env.docker"),
+        env_file=(".env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",
@@ -109,9 +110,65 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     env_file = os.environ.get("SETTINGS_ENV_FILE")
+    # Si existe un archivo .env.docker en el repo, intentar leer la DSN de
+    # pruebas y exponerla como variable de entorno para que pydantic la cargue.
+    try:
+        env_path_default = Path(__file__).resolve().parents[3] / ".env.docker"
+        if env_path_default.exists():
+            with env_path_default.open() as ef:
+                for line in ef:
+                    line = line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    if line.startswith("DOCKER_TEST_MASTER_DATABASE_URL"):
+                        parts = line.split("=", 1)
+                        if len(parts) == 2:
+                            v = parts[1].strip()
+                            if v.startswith('"') and v.endswith('"'):
+                                v = v[1:-1]
+                            # sólo establecer si no está en el entorno
+                            os.environ.setdefault("DOCKER_TEST_MASTER_DATABASE_URL", v)
+    except Exception:
+        pass
+    # Si en entorno está presente la variable URL de pruebas en Docker, forzamos
+    # que `MASTER_DATABASE_URL` apunte a ella para evitar que `.env` con valores
+    # de producción (placeholder) los sobreescriba durante tests locales.
+    docker_dsn = os.environ.get("DOCKER_TEST_MASTER_DATABASE_URL")
+    if docker_dsn:
+        os.environ["MASTER_DATABASE_URL"] = docker_dsn
+
     if env_file and env_file.strip():
         return Settings(_env_file=env_file.strip())  # type: ignore[call-arg]
-    return Settings()  # type: ignore[call-arg]
+    settings = Settings()  # type: ignore[call-arg]
+
+    # Si el MASTER_DATABASE_URL cargado parece un placeholder (p.ej. apunta
+    # a supabase con YOUR_PROJECT_REF) y existe un `.env.docker` en el repo,
+    # intentar leer `DOCKER_TEST_MASTER_DATABASE_URL` desde ese archivo y
+    # reconstruir Settings para usar la DSN local de pruebas.
+    master = getattr(settings, "MASTER_DATABASE_URL", None)
+    if master and "YOUR_PROJECT_REF" in master:
+        env_path = Path(__file__).resolve().parents[3] / ".env.docker"
+        if env_path.exists():
+            try:
+                with env_path.open() as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line or line.startswith("#"):
+                            continue
+                        if line.startswith("DOCKER_TEST_MASTER_DATABASE_URL"):
+                            # parse KEY=VALUE (allow quotes)
+                            parts = line.split("=", 1)
+                            if len(parts) == 2:
+                                v = parts[1].strip()
+                                if v.startswith('"') and v.endswith('"'):
+                                    v = v[1:-1]
+                                os.environ["MASTER_DATABASE_URL"] = v
+                                # reconstruir settings para recoger la nueva DSN
+                                return Settings()  # type: ignore[call-arg]
+            except Exception:
+                pass
+
+    return settings
 
 
 def get_present_settings() -> dict:

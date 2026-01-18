@@ -437,32 +437,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Nota: usamos parse_known_args en main() para permitir flags como `-q`
     # sin requerir `--`.
-    for name in ("tests", "test"):
+    for name in ("test",):
         sp = sub.add_parser(name, help="Ejecuta pytest")
         sp.add_argument("pytest_args", nargs="*")
         sp.set_defaults(func=cmd_test)
-
     sp = sub.add_parser(
-        "test-unit",
-        help='Ejecuta solo unit tests (equiv. a pytest -m "not integration")',
+        "test-all",
+        help="Ejecuta unit + integration juntos (equiv. a pytest)",
     )
     sp.add_argument("pytest_args", nargs="*")
-    sp.set_defaults(func=cmd_test_unit)
-
-    sp = sub.add_parser(
-        "test-integration",
-        help="Ejecuta solo integration tests (equiv. a pytest -m integration)",
-    )
-    sp.add_argument("pytest_args", nargs="*")
-    sp.set_defaults(func=cmd_test_integration)
-
-    for name in ("test-all", "all_test"):
-        sp = sub.add_parser(
-            name,
-            help="Ejecuta unit + integration juntos (equiv. a pytest)",
-        )
-        sp.add_argument("pytest_args", nargs="*")
-        sp.set_defaults(func=cmd_test_all)
+    sp.set_defaults(func=cmd_test_all)
 
     sp = sub.add_parser(
         "db-check",
@@ -502,18 +486,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args, unknown = parser.parse_known_args(argv)
-    if (
-        getattr(args, "command", None)
-        in {
-            "tests",
-            "test",
-            "test-unit",
-            "test-integration",
-            "test-all",
-            "all_test",
-        }
-        and unknown
-    ):
+    if getattr(args, "command", None) in {"test", "test-all"} and unknown:
         # Pasar cualquier flag desconocido directamente a pytest
         # (ej. `-q`, `-k`, etc.).
         args.pytest_args = [*getattr(args, "pytest_args", []), *unknown]

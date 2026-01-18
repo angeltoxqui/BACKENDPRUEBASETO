@@ -48,3 +48,6 @@ endpoints_doc.json
 credentials/
 WARP.md
 *.db
+
+# OpenMemory - IDE/Assistant specific rules
+.github\instructions\openmemory.instructions.md

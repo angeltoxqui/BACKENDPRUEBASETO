@@ -479,3 +479,45 @@ pytest tests/ -v
 ### FASE 5
 - [ ] Tests de integración pasan
 - [ ] README actualizado
+
+---
+
+Actualización (15 Ene 2026)
+---------------------------
+Resumen de cambios aplicados al plan y estado actual:
+
+- Configuración y settings
+  - `Settings` ahora carga `(.env, .env.docker)` y acepta `SETTINGS_ENV_FILE`.
+  - `MASTER_DATABASE_URL` puede ser suministrada vía alias
+    `DOCKER_TEST_MASTER_DATABASE_URL` para entornos Docker de pruebas.
+
+- Tests y flujo local
+  - Se introdujo el marker `integration` en `pytest.ini`.
+  - El test crítico de tenancy fue marcado como `@pytest.mark.integration`
+    y adaptado para leer la URL desde `get_settings()` en lugar de hardcode.
+  - Se mantuvo balance entre unit tests (SQLite) y integration tests
+    (Postgres Docker) para evitar que la suite lenta afecte ciclos de dev.
+
+- Herramientas y comandos
+  - `manage.py` recibió una simplificación de comandos de test: ahora expone
+    `test` y `test-all` (se eliminaron `test-unit`, `test-integration` y alias `all_test`).
+    segmentada o completa del suite de pruebas.
+  - `.env.example` actualizado con notas sobre `.env.docker` y uso de
+    `SETTINGS_ENV_FILE` (recomendación: `.env.docker` mínimo, solo DSN de pruebas).
+
+- Decisiones tomadas
+  - No cargar `.env` mediante `load_dotenv` en runtime — `get_settings()` es
+    la única API de configuración. Esto preserva trazabilidad y evita cargas
+    implícitas desde entornos no intencionados.
+  - Mantener `DATABASE_URL`/`MASTER_DATABASE_URL` en Settings; evitar
+    fallback dinámicos en tiempo de ejecución.
+
+- Pendientes prioritarios (siguiente sprint técnico):
+  - Implementar `TenantMiddleware` (resolver tenant por Host/header y setear
+    `request.state.tenant_schema`).
+  - Implementar `JWKSManager` y dependencias `get_current_user` /
+    `get_current_superadmin` para completar Fase 2.
+
+Estos cambios preparan el repo para probar provisioning y middleware sin
+romper los ciclos de desarrollo rápido (unit tests), y dejan la puerta
+lista para completar las fases del plan original.
