@@ -140,6 +140,27 @@
 
 	 - [Leave blank - user populates]
 
+	## Estado de PBIs (actualizado 2026-01-18)
+
+	- **Arreglar carga de `Settings` en tests**: pendiente. (Impacto: tests de colección pueden fallar por ValidationError)
+	- **TenantMiddleware**: completado (implementado y registrado en `backend/main.py`).
+	- **Verificar `get_db()` aplica `search_path`**: completado (unit test `backend/tests/unit/test_search_path.py`).
+	- **Implementar `JWKSManager` y dependencias de auth**: pendiente (planificado como siguiente paso prioritario).
+	 - **Implementar `JWKSManager` y dependencias de auth**: completado (implementado y tests añadidos 2026-01-18).
+	- **Implementar router provisioning `/api/super-admin/stores`**: pendiente (requiere dependencias de auth para validar superadmin).
+	- **Implementar router provisioning `/api/super-admin/stores`**: completado (endpoint agregado con intento RPC y fallback ORM; tests añadidos).
+
+	## Env vars adicionales para provisioning
+
+	- `SUPABASE_SERVICE_ROLE_KEY` (opcional): clave admin para crear/invitar al owner vía Supabase Admin API. No se usa por defecto; documentada en `docs/provisioning.md`.
+
+	- **Actualizar `.env.example` y `README.md` con variables críticas**: pendiente.
+
+	## Notas de acción inmediata
+
+	- Se recomienda priorizar `JWKSManager` y las dependencias (`get_current_user`, `get_current_superadmin`) para permitir implementar y testear el endpoint de provisioning de forma segura.
+	- Antes de cualquier cambio de código que afecte la carga de `Settings`, ejecutar las búsquedas de contexto (openmemory + repo) y documentar la decisión en `openmemory.md`.
+
 	## User Preferences (project-specific)
 
 

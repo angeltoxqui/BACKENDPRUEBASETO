@@ -41,3 +41,20 @@ class SuperAdminResp(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class ProvisionStoreReq(BaseModel):
+    """Payload para provisioning de tienda (RPC o fallback)."""
+
+    name: str = Field(..., min_length=1)
+    plan: str = Field(..., min_length=1)
+    owner_email: EmailStr | None = None
+
+
+class ProvisionStoreResp(BaseModel):
+    tenant_schema: str | None = None
+    tenant_id: str | None = None
+    slug: str | None = None
+    message: str | None = None
+
+    model_config = {"from_attributes": True}

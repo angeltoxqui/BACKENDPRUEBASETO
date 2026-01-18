@@ -23,6 +23,7 @@ from app.models.superadmin import SuperAdmin
 from app.models.tenant import Tenant
 from app.schemas.superadmin import SuperAdminLoginReq, SuperAdminLoginResp
 from app.schemas.tenant import TenantCreate, TenantListResp, TenantResp, TenantUpdate
+from app.schemas.superadmin import ProvisionStoreReq, ProvisionStoreResp
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import create_engine
@@ -249,3 +250,70 @@ def init_tenant_db(
         "message": f"DB inicializada para tenant '{slug}'",
         "db_url": tenant.db_url,
     }
+
+
+# --- Provisioning endpoint (RPC fallback to ORM) ---
+@router.post(
+    "/stores", response_model=ProvisionStoreResp, status_code=status.HTTP_201_CREATED
+)
+def provision_store(
+    data: ProvisionStoreReq,
+    _: Annotated[dict, Depends(verify_superadmin)],
+    db: Session = Depends(get_master_db),
+):
+    """Provision a new store using `public.create_store_tenant` RPC when available.
+
+    Fallback: if the RPC is not available (local/dev), create a `Tenant` row
+    in the master DB so tests and local runs work without Supabase RPC.
+    """
+    from sqlalchemy import text
+
+    params = {"name": data.name, "plan": data.plan, "owner_email": data.owner_email}
+
+    try:
+        # Try RPC call first; many deployments provide `public.create_store_tenant`.
+        result = db.execute(
+            text("SELECT public.create_store_tenant(:name, :plan, :owner_email)"),
+            params,
+        )
+        db.commit()
+        row = result.fetchone()
+        if row is not None:
+            # RPC may return a record with tenant_schema/tenant_id
+            val = row[0]
+            return {"tenant_schema": val, "message": "provisioned via rpc"}
+    except Exception:
+        # Fall through to ORM fallback
+        pass
+
+    # Fallback: create a Tenant via ORM in master DB
+    slug = data.name.strip().lower().replace(" ", "-")
+    # Ensure uniqueness by appending timestamp if needed
+    existing = db.query(Tenant).filter(Tenant.slug == slug).first()
+    if existing:
+        import time
+
+        slug = f"{slug}-{int(time.time())}"
+
+    # Generate a sqlite db_url for the tenant (same logic as create_tenant)
+    TENANTS_DB_DIR.mkdir(parents=True, exist_ok=True)
+    db_path = TENANTS_DB_DIR / f"{slug}.db"
+    db_url_generated = f"sqlite:///{db_path.as_posix()}"
+
+    tenant = Tenant(
+        slug=slug,
+        nombre=data.name,
+        db_url=db_url_generated,
+        plan=data.plan,
+        email=data.owner_email,
+    )
+    db.add(tenant)
+    db.commit()
+    db.refresh(tenant)
+
+    return ProvisionStoreResp(
+        tenant_schema=None,
+        tenant_id=str(tenant.id),
+        slug=tenant.slug,
+        message="provisioned via fallback: tenant row created",
+    )

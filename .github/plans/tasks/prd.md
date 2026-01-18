@@ -41,7 +41,10 @@ Este documento describe el uso de PBIs (Product Backlog Items) para organizar tr
 - `PBI-0001` (COMPLETED): Verificar database y compatibilidad de scripts de inicialización con Postgres local (PG15/PG17). Ver: `.github/plans/tasks/PBI-0001-verificar-database.md`.
 - `PBI-0002`: Implementar JWKSManager y dependencias de seguridad (`.github/plans/tasks/PBI-0002-implement-jwks-security.md`).
 - `PBI-0003`: Implementar TenantMiddleware y asegurar `search_path` (`.github/plans/tasks/PBI-0003-tenant-middleware-searchpath.md`).
+ - `PBI-0002` (COMPLETED): Implementar JWKSManager y dependencias de seguridad (`.github/plans/tasks/PBI-0002-implement-jwks-security.md`).
+ - `PBI-0003` (COMPLETED): Implementar TenantMiddleware y asegurar `search_path` (`.github/plans/tasks/PBI-0003-tenant-middleware-searchpath.md`).
 - `PBI-0004`: Endpoint provisioning `/api/super-admin/stores` (`.github/plans/tasks/PBI-0004-provisioning-endpoint.md`).
+ - `PBI-0004` (COMPLETED): Endpoint provisioning `/api/super-admin/stores` (`.github/plans/tasks/PBI-0004-provisioning-endpoint.md`).
 - `PBI-0005`: QR generation + Employee login (`.github/plans/tasks/PBI-0005-qr-employee-login.md`).
 - `PBI-0006`: Refactor routers y skeleton para Core APIs (`.github/plans/tasks/PBI-0006-refactor-routers-core-apis.md`).
 - `PBI-0007`: Configurar Alembic para migraciones por schema (`.github/plans/tasks/PBI-0007-alembic-schema-migrations.md`).

@@ -20,6 +20,7 @@ from app.routers import api_router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+import logging
 
 settings = get_settings()
 
@@ -40,6 +41,31 @@ async def lifespan(app: FastAPI):
         master_engine = _get_master_engine()
         if master_engine is not None:
             Base.metadata.create_all(bind=master_engine)
+    # Configure JWKSManager at startup if SUPABASE_JWKS_URL is present
+    try:
+        from app.core.config import get_settings as _get_settings_runtime
+
+        _settings = _get_settings_runtime()
+        jwks_url = getattr(_settings, "SUPABASE_JWKS_URL", None)
+        jwks_ttl = getattr(_settings, "JWKS_CACHE_TTL", None)
+        if jwks_url:
+            from app.core.security.jwks import JWKSManager
+
+            logging.getLogger("uvicorn.error").info(
+                "Configuring JWKSManager from SUPABASE_JWKS_URL"
+            )
+            app_jwks = JWKSManager(jwks_url, ttl=jwks_ttl or 300)
+            # Assign to package-level symbol so deps can reference it at runtime
+            import importlib
+
+            pkg = importlib.import_module("app.core.security")
+            setattr(pkg, "jwks_manager", app_jwks)
+    except Exception:
+        # Do not fail startup if JWKS cannot be configured; protected endpoints
+        # will return 503/401 as appropriate. Log debug for visibility.
+        logging.getLogger("uvicorn.error").debug(
+            "JWKSManager not configured at startup"
+        )
     yield
     # Shutdown: cleanup si es necesario
 
