@@ -431,6 +431,14 @@ ALGORITHM
 
 Acción: al cerrar PBIs, añadir aquí la referencia al PR y resumen de verificación.
 
+## Skill: Supabase Skill (2026-01-18)
+
+- **Propósito:** Documenta flujos operativos y guardrails para trabajar con Supabase desde este repositorio (CLI y acciones programáticas). Incluye `supabase link`, `db pull`, creación de migraciones, `db push`, y comprobaciones JWKS.
+- **Ubicación de la guía operativa:** `.github/skills/supabase-skill/SKILL.md` — contiene comandos, pasos de provisión (RPC `public.create_store_tenant(...)`), notas de compatibilidad PostgreSQL y recomendaciones de seguridad (no commitear `service_role` key).
+- **Nota:** Usar CI/secret manager para aplicar migraciones remotas; para inspección local preferir `supabase db pull` y revisar diffs antes de `db push`.
+
+Acción: revisar la `SKILL.md` y adaptar comandos si tu flujo de deploy usa otra carpeta de migraciones.
+
 
 
 
