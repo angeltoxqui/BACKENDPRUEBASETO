@@ -47,7 +47,14 @@ pip install -r requirements.txt
 
 3) 🔑 Variables de entorno
 
-Crea un archivo `.env` en la raíz con las variables mínimas listadas más abajo. ⚠️ No subas `.env` al repositorio.
+Copia .env.example a .env y rellena los valores necesarios. ⚠️ No subas `.env` al repositorio.
+
+```bash
+# Windows
+copy .env.example .env
+# Unix / macOS
+cp .env.example .env
+```
 
 4) ✅ Comprobaciones y ejecución
 
@@ -103,7 +110,14 @@ pip install -r requirements.txt
 
 3. Configura variables de entorno
 
-Crea un archivo `.env` en la raíz con las variables mínimas listadas más abajo. NO comitees `.env`.
+Copia .env.example a .env en la raíz y completa los valores. NO comitees `.env`.
+
+```bash
+# Windows
+copy .env.example .env
+# Unix / macOS
+cp .env.example .env
+```
 
 4. Verifica el entorno y ejecuta la app
 

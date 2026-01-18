@@ -398,6 +398,29 @@ ALGORITHM
 
 		- Alternativa: añadir un `.env.test` con estas claves y hacer que `get_settings()` lo use cuando `PYTEST_CURRENT_TEST` o una variable `SETTINGS_ENV_FILE` indique entorno de test.
 
+	## Sesión de trabajo — 18 Ene 2026 (implementación y cierre de tareas)
+
+	- **Resumen:** En la sesión del 18 de enero se avanzó en la implementación de `JWKSManager`, la integración de validación de JWT y el endpoint de provisioning para tiendas. Se aplicaron parches en tests y documentación para asegurar que la suite de unit tests relevante pase localmente.
+
+	- **Qué se implementó:**
+		- `JWKSManager` y `decode_supabase_token()` implementados; tests unitarios añadidos en `backend/tests/unit/test_jwks.py`.
+		- Startup wiring en `backend/main.py` para inicializar JWKS de forma perezosa (evitar `Settings` en import time).
+		- Endpoint `POST /api/super-admin/stores` implementado con intento RPC (`public.create_store_tenant`) y fallback ORM para entornos locales; tests añadidos y correcciones aplicadas.
+		- Correcciones en tests de provisioning (uso correcto del ORM y generación de `db_url` para fallback sqlite cuando el RPC no está disponible).
+
+	- **Efectos y verificación:**
+		- Tests unitarios para JWKS, search_path y provisioning fallback pasan en el entorno local del desarrollador.
+		- `README.md` y `.env.example` actualizados con instrucciones de copia y variables críticas para JWKS/provisioning.
+
+	- **Pasos recomendados siguientes (priorizados):**
+		1. Revisar y cerrar los PBI relacionados: `PBI-0002` (JWKS), `PBI-0003` (TenantMiddleware/search_path), `PBI-0004` (Provisioning) — actualicé los archivos de PBI locales.
+		2. Crear `.env.test` o documentar el uso de `SETTINGS_ENV_FILE` en CI para evitar errores de colección de pytest (PBI-0008 complementario).
+		3. Añadir tests de integración end-to-end para el flujo de provisioning usando `MASTER_DATABASE_URL` o un entorno staging controlado.
+		4. Implementar (opcional) la llamada Admin API a Supabase para creación/invitación de owner; esto requiere gestión segura de `SUPABASE_SERVICE_ROLE_KEY` y auditoría.
+		5. Considerar un `.env.dev` reducido para onboarding local (no incluye claves reales), y documentar su uso en `README.md`.
+
+	> Registro: cambios aplicados en branch `feature-supabase` y archivos actualizados: `openmemory_session_2026-01-18.md`, `README.md`, `.env.example`, routers y tests relacionados.
+
 	- Medio/largo plazo (más robusto):
 		- Evitar instanciar `Settings` en el nivel de módulo. Hacer la carga de settings perezosa dentro de funciones o dependencias (`get_settings()` que cachea), y garantizar que los tests puedan parchear o inyectar valores antes de la importación.
 		- En tests, usar fixtures que llamen a `monkeypatch.setenv('SECRET_KEY', 'x')` antes de importar los módulos que validan `Settings`, o parchear `app.core.config.get_settings` para devolver una instancia con valores de prueba.
