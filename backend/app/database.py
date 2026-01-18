@@ -38,12 +38,10 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from fastapi import Request
 
-settings_db = get_settings()
-
-# NOTE: Master DB is optional and must be loaded lazily to avoid
-# accessing missing settings at module import time (tests or lightweight
-# runs may omit MASTER_DATABASE_URL). Use `_get_master_engine()` to
-# create an engine on first use.
+# NOTE: Do NOT call `get_settings()` at module import time. Some test
+# environments don't provide required settings (SECRET_KEY, ALGORITHM),
+# and instantiating Settings during import breaks pytest collection.
+# Use the getters below which call `get_settings()` lazily at runtime.
 
 
 @lru_cache(maxsize=1)
@@ -79,23 +77,23 @@ def get_master_db() -> Generator[Session, None, None]:
 
 # --- TENANT DATABASE (legacy: DATABASE_URL o endpoints Supabase) ---
 # DATABASE_URL may be omitted when the project uses Supabase APIs
-# (PostgREST/RPC)
-# In that case the backend should call Supabase endpoints instead of opening a
-# DB connection. We create the engine and sessionmaker lazily to avoid
-# AttributeError at import time when settings lack `DATABASE_URL`.
-DEFAULT_DATABASE_URL = getattr(settings_db, "DATABASE_URL", None)
+# (PostgREST/RPC). Engines/sessionmakers are created lazily and will query
+# `get_settings()` at runtime so tests that don't provide DB settings won't
+# fail during import.
 
 
 @lru_cache(maxsize=1)
 def _get_default_engine() -> Engine | None:
-    if not DEFAULT_DATABASE_URL:
+    settings = get_settings()
+    default_db = getattr(settings, "DATABASE_URL", None)
+    if not default_db:
         return None
     connect_args = {}
-    if DEFAULT_DATABASE_URL.startswith("sqlite"):
+    if default_db.startswith("sqlite"):
         connect_args = {"check_same_thread": False}
-    if settings_db.GCLOUD_SQL_USE_CONNECTOR:
-        return create_cloudsql_engine(settings_db)
-    return create_engine(DEFAULT_DATABASE_URL, connect_args=connect_args)
+    if getattr(settings, "GCLOUD_SQL_USE_CONNECTOR", False):
+        return create_cloudsql_engine(settings)
+    return create_engine(default_db, connect_args=connect_args)
 
 
 @lru_cache(maxsize=1)
@@ -156,6 +154,7 @@ def get_tenant_db(db_url: str) -> Generator[Session, None, None]:
 
 
 # Expose `master_engine` for compatibility with modules that import it
-# (e.g., `backend/main.py` expects `master_engine` at module import time).
-# We call the lazy getter so the symbol exists even if it's None.
-master_engine = _get_master_engine()
+# (e.g., `backend/main.py` may call `_get_master_engine()` directly).
+# Do NOT call `_get_master_engine()` here to avoid instantiating Settings
+# at import time in test environments.
+master_engine = None

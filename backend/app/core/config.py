@@ -168,6 +168,25 @@ def get_settings() -> Settings:
             except Exception:
                 pass
 
+    # If the settings loaded a usable MASTER_DATABASE_URL from `.env` (or via
+    # alias DOCKER_TEST_MASTER_DATABASE_URL) and the explicit environment
+    # variable `DOCKER_TEST_MASTER_DATABASE_URL` is not set, export it so
+    # tests that read `os.environ` (like `test_tenancy._read_docker_test_master_dsn`)
+    # can find the DSN during pytest runs.
+    try:
+        docker_env = os.environ.get("DOCKER_TEST_MASTER_DATABASE_URL")
+        if not docker_env:
+            master_val = getattr(settings, "MASTER_DATABASE_URL", None)
+            if master_val and "YOUR_PROJECT_REF" not in master_val:
+                # Heuristic: if MASTER_DATABASE_URL looks like a DSN, export it.
+                if master_val.startswith("postgresql") or master_val.startswith(
+                    "postgresql+"
+                ):
+                    os.environ.setdefault("DOCKER_TEST_MASTER_DATABASE_URL", master_val)
+    except Exception:
+        # Be conservative: never fail settings construction due to env export.
+        pass
+
     return settings
 
 

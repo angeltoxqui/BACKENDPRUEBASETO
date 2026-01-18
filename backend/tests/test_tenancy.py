@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 import pytest
+import logging
 from app.core.config import get_settings
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
@@ -53,7 +54,13 @@ def test_create_new_tenant_schema():
             "or set MASTER_DATABASE_URL."
         )
 
-    engine = create_engine(master_dsn)
+    # Mostrar qué DSN se está usando para diagnosticar fallos de conexión
+    logging.getLogger(__name__).info(
+        "MASTER_DATABASE_URL for integration test: %s", master_dsn
+    )
+
+    # Añadir `connect_timeout` para evitar esperas largas en intentos de conexión
+    engine = create_engine(master_dsn, connect_args={"connect_timeout": 5})
     TestingSessionLocal = sessionmaker(
         autocommit=False,
         autoflush=False,
@@ -107,6 +114,7 @@ def test_create_new_tenant_schema():
                     "FROM information_schema.table_constraints AS tc "
                     "JOIN information_schema.constraint_column_usage AS ccu "
                     "  ON ccu.constraint_name = tc.constraint_name "
+                    "  AND ccu.constraint_schema = tc.constraint_schema "
                     "WHERE tc.constraint_type = 'FOREIGN KEY' "
                     "  AND tc.table_schema = :schema "
                     "  AND tc.table_name = 'orden_items' "

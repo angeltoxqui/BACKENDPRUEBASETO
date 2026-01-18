@@ -109,29 +109,35 @@ BEGIN
   END LOOP;
 
   -- FASE B: recrear FOREIGN KEYS
-  FOR r IN
-    SELECT
-      conname,
-      conrelid::regclass AS table_name,
-      pg_get_constraintdef(oid) AS definition
-    FROM pg_constraint
-    WHERE contype = 'f'
-      AND connamespace = 'tenant_template'::regnamespace
-  LOOP
-    fk_sql := replace(
-      r.definition,
-      'REFERENCES tenant_template.',
-      format('REFERENCES %I.', p_schema_name)
-    );
+    FOR r IN
+        SELECT
+            conname,
+            conrelid::regclass AS table_name,
+            pg_get_constraintdef(oid) AS definition
+        FROM pg_constraint
+        WHERE contype = 'f'
+            AND connamespace = 'tenant_template'::regnamespace
+    LOOP
+        -- Reemplazar cualquier aparición del identificador tenant_template
+        -- (con o sin comillas y con posibles prefijos) por el nuevo schema.
+        -- Usamos regexp_replace para cubrir casos como tenant_template, "tenant_template",
+        -- public.tenant_template, etc.
+        fk_sql := regexp_replace(
+            r.definition,
+            '"?tenant_template"?',
+            format('%I', p_schema_name),
+            'g'
+        );
 
-    EXECUTE format(
-      'ALTER TABLE %I.%s ADD CONSTRAINT %I %s',
-      p_schema_name,
-      split_part(r.table_name::text, '.', 2),
-      r.conname,
-      fk_sql
-    );
-  END LOOP;
+        -- Asegurar que el nombre de la tabla destino se cite como identificador
+        EXECUTE format(
+            'ALTER TABLE %I.%I ADD CONSTRAINT %I %s',
+            p_schema_name,
+            split_part(r.table_name::text, '.', 2),
+            r.conname,
+            fk_sql
+        );
+    END LOOP;
 
 END;
 $$;

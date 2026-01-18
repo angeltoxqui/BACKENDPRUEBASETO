@@ -18,9 +18,9 @@ import jwt
 from fastapi import HTTPException, status
 from jwt.jwks_client import PyJWKClient
 
-from app.core.config import get_settings
-
-settings = get_settings()
+# Do not call get_settings() at module import time to avoid Pydantic
+# ValidationErrors during test collection. Settings are resolved lazily
+# inside functions that run at request/test time.
 
 
 class JWKSManager:
@@ -51,9 +51,7 @@ class JWKSManager:
 
 # Module-level JWKS manager (None si no configurado)
 jwks_manager: Optional[JWKSManager] = None
-jwks_url = getattr(settings, "SUPABASE_JWKS_URL", None)
-if jwks_url:
-    jwks_manager = JWKSManager(jwks_url, getattr(settings, "JWKS_CACHE_TTL", 300))
+# `jwks_manager` remains None until runtime; tests may monkeypatch it.
 
 
 def decode_supabase_token(token: str) -> Dict[str, Any]:
@@ -83,8 +81,17 @@ def decode_supabase_token(token: str) -> Dict[str, Any]:
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
-    audience = getattr(settings, "SUPABASE_AUDIENCE", None)
-    issuer = getattr(settings, "SUPABASE_ISSUER", None)
+    # Resolve settings lazily; if settings cannot be loaded (e.g. during
+    # pytest collection) treat audience/issuer as unset.
+    try:
+        from app.core.config import get_settings as _get_settings
+
+        _settings = _get_settings()
+    except Exception:
+        _settings = None
+
+    audience = getattr(_settings, "SUPABASE_AUDIENCE", None) if _settings else None
+    issuer = getattr(_settings, "SUPABASE_ISSUER", None) if _settings else None
 
     decode_kwargs: dict[str, object] = {
         "key": public_key,

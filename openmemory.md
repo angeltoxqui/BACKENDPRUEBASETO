@@ -6,6 +6,14 @@
 - Objetivo arquitectónico: multi‑tenant **schema-per-tenant** (p. ej. `tenant_000001`) con *switching* por request via `search_path`.
 - Auth: JWT de Supabase (RS256/ES256) validado con JWKS (no secretos HS256 en producción).
 
+## Memory: Project Facts (2026-01-18)
+
+- **Runtime:** Uvicorn is used to run the FastAPI app (entrypoint: `backend.main:app`).
+- **Environment:** Development uses Docker (docker-compose) for the Postgres test DB and services; CI may run tests outside containers but the repo provides `.env.docker` and compose for local integration tests.
+- **Tests path:** Integration and unit tests live under `backend/tests/` — VS Code and pytest must point to `backend/tests/` (the top-level `tests/` path is not present in this repo).
+- **Note:** When running tests inside Docker, run pytest from within the container or use the compose service that exposes the test DB; when running locally, ensure `.env.docker` / `DOCKER_TEST_MASTER_DATABASE_URL` are set so tests find the DB.
+
+
 ## Arquitectura (alto nivel)
 - **Entry point**: `backend/main.py` crea la app FastAPI, registra middleware y monta routers bajo `/api/v1`.
 - **Config**: `backend/app/core/config.py` define `Settings` (pydantic-settings) y `get_settings()` (cacheado).
@@ -199,6 +207,24 @@
 - **Recomendación operativa:** recrear el volumen si es necesario con `docker volume create pgdata` o ejecutar `docker compose up -d` para que Compose cree el volumen nombrado.
 - **Contexto:** cambio aplicado en branch `feature-supabase` (fecha 2026-01-18). No se almacenaron secretos.
 
+## Memory: `scripts/supabase_probe.py` (2026-01-18)
+
+- **Ruta:** `scripts/supabase_probe.py`
+- **Tipo:** herramienta de diagnóstico (script local), proyecto-fact
+- **Resumen:** script ligero para comprobar la conectividad y configuración de Supabase usando variables desde el archivo `.env` del repositorio. No imprime secretos; muestra resúmenes seguros y metadatos.
+- **Qué hace (pasos):**
+	1. Carga variables desde `./.env` (función `load_env`).
+	2. Verifica que `SUPABASE_URL` esté presente; aborta si falta.
+	3. (Chequeo JWKS) Si `SUPABASE_JWKS_URL` está en `.env`, descarga el JWKS y reporta cuántas claves contiene.
+	4. (RPC/REST) Si `SUPABASE_SERVICE_ROLE_KEY` está presente, realiza una petición GET a `/<SUPABASE_URL>/rest/v1/tenants?select=*` con cabeceras `apikey` y `Authorization: Bearer <service_role>` y resume la respuesta JSON (sin exponer cuerpos completos salvo truncado seguro).
+	5. Maneja y muestra errores HTTP o de conexión con mensajes truncados y sin secretos.
+
+- **Salida esperada:** resúmenes como "JWKS fetched: N keys present" o "Response is an object with keys: [...]". En caso de error muestra código HTTP y cuerpo truncado.
+- **Seguridad:** el script evita imprimir valores sensibles; usa cabeceras requeridas para llamadas de admin, pero no vuelca claves en stdout.
+- **Uso:** ejecutar `python3 scripts/supabase_probe.py` desde la raíz del repo (requiere `.env` con al menos `SUPABASE_URL`).
+- **Recomendación:** usar para diagnósticos rápidos antes de ejecutar integración de provisioning o llamadas admin; útil también en CI si se suministran credenciales en secrets (no en el repo).
+
+
 
 	 ### Actualización breve (17 Ene 2026)
 
@@ -377,6 +403,25 @@ ALGORITHM
 - **Ubicación:** `.github/plans/tasks/` — contendrá `task.md` (guía), `prd.md` (PRD resumen) y un archivo markdown por PBI (`PBI-0001-*.md`).
 - **Formato:** ID, Título, Estado, Prioridad, Owner, Estimate, Acceptance Criteria, Definition of Done.
 - **Motivación:** mayor trazabilidad y control antes de abrir Issues/Boards; útil para reviews y auditoría del plan.
+ - **Motivación:** mayor trazabilidad y control antes de abrir Issues/Boards; útil para reviews y auditoría del plan.
+ - **PBI prioritario (siguiente paso):** `.github/plans/tasks/PBI-0001-verificar-database.md` — corregir scripts DB e investigar `ValidationError` en tests.
+
+## Recent Actions — 2026-01-18
+
+- PBIs creados y añadidos en `.github/plans/tasks/` (0002..0008). Ver los archivos dentro de la carpeta para detalles y criterios de aceptación.
+- `PBI-0001` marcado como COMPLETADO.
+- Parche aplicado temporal: `backend/app/core/security/jwks.py` modificado para resolver `Settings` perezosamente dentro de `decode_supabase_token()` y así evitar `pydantic.ValidationError` en la fase de colección de `pytest`.
+- `PBI-0008` creado (Corregir colección y ejecución de tests) y está en progreso; pasos siguientes: ejecutar `uv run manage.py test-all`, añadir fixtures o `.env.test` si procede, y asegurar CI.
+-
+## Memory: Workspace Debug & Test Configuration (2026-01-18)
+
+- **Files updated (workspace):** `/.vscode/launch.json`, `/.vscode/test_launch.json`.
+- **What changed:** Added VS Code `launch.json` configurations using `type: "python"` for Uvicorn (`backend.main:app`) and pytest runs; ensured `cwd`, `envFile` (`.env.docker`) and `PYTHONPATH` are set. Enabled `subProcess: true` for pytest debug configs to allow child-process debugging.
+- **Why:** Prevent import errors during pytest collection (env vars present), simplify debugging (consistent `PYTHONPATH`/cwd), and ensure integration tests run with project DB DSN from `.env.docker`.
+- **User preference (terminal):** User prefers PowerShell as integrated terminal globally. Provided steps to set PowerShell in User Settings (instructions delivered); workspace-level `.vscode/settings.json` was proposed but user asked for global change — user must apply in global User Settings.
+- **Caveats / Next steps:** Confirm that your test extension recognizes `test_launch.json` format (some test runners use their own config). If your Test Explorer/extension ignores `test_launch.json`, run pytest via the `launch.json` entries or configure the extension accordingly. Consider adding `automationProfile` or user-level terminal settings to fully enforce PowerShell for tasks/automation.
+
+Acción: al cerrar PBIs, añadir aquí la referencia al PR y resumen de verificación.
 
 
 

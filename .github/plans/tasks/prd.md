@@ -26,3 +26,31 @@ Este documento describe el uso de PBIs (Product Backlog Items) para organizar tr
 
 ## Process
 - Crear PBI → asignar owner → acordar prioridad → ejecutar → crear PR con referencia `PBI-xxxx`.
+
+## How this repo uses PBIs
+
+- PBIs viven en `.github/plans/tasks/` y deben referenciar el plan/épica que motiva la tarea (por ejemplo: `.github/plans/supabase-endpoints-plan.md` o `.github/plans/general-plan.instructions.md`).
+- Cada PBI que resuelva un bloqueo documentado en `openmemory.md` debe indicar la ruta relativa a la memoria en su sección "Notas".
+- Flujo mínimo para una PBI: `Proposed -> Accepted -> In Progress -> Done`.
+
+## First PBIs (bootstrapped from plans)
+
+- `PBI-0001`: Verificar database y compatibilidad de scripts de inicialización con Postgres local (PG15/PG17). Ver: `.github/plans/tasks/PBI-0001-verificar-database.md`.
+## Current PBIs
+
+- `PBI-0001` (COMPLETED): Verificar database y compatibilidad de scripts de inicialización con Postgres local (PG15/PG17). Ver: `.github/plans/tasks/PBI-0001-verificar-database.md`.
+- `PBI-0002`: Implementar JWKSManager y dependencias de seguridad (`.github/plans/tasks/PBI-0002-implement-jwks-security.md`).
+- `PBI-0003`: Implementar TenantMiddleware y asegurar `search_path` (`.github/plans/tasks/PBI-0003-tenant-middleware-searchpath.md`).
+- `PBI-0004`: Endpoint provisioning `/api/super-admin/stores` (`.github/plans/tasks/PBI-0004-provisioning-endpoint.md`).
+- `PBI-0005`: QR generation + Employee login (`.github/plans/tasks/PBI-0005-qr-employee-login.md`).
+- `PBI-0006`: Refactor routers y skeleton para Core APIs (`.github/plans/tasks/PBI-0006-refactor-routers-core-apis.md`).
+- `PBI-0007`: Configurar Alembic para migraciones por schema (`.github/plans/tasks/PBI-0007-alembic-schema-migrations.md`).
+
+### PBI urgente: tests
+
+- `PBI-0008` (Proposed): Corregir la colección de tests y asegurar `uv run manage.py test-all` pasa en local y CI. Incluye: evitar instanciación de `Settings` en import time, fixtures de test para envs, y documentación de `.env.test` si procede.
+	- Ruta propuesta: `.github/plans/tasks/PBI-0008-fix-tests-collection.md` (crear cuando se acepte).
+
+## Acceptance for the PRD
+
+- Mantener este archivo actualizado. Cada cambio relevante en la gestión de PBIs debe reflejarse aquí y en `openmemory.md`.
