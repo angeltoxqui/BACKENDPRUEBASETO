@@ -292,3 +292,46 @@ Este archivo trabaja en conjunto con:
 - **Copilot behavior:** Guía al agente en cómo actuar
 
 **Lema:** Aprender + Refactorizar + Escalar hacia arquitectura profesional
+
+---
+
+## 🧭 Agent Skills & Folder Processes
+
+El agente dispone de un conjunto de "skills" alineadas con carpetas clave del repo. Cada skill contiene un proceso general que el agente debe seguir cuando trabaja en esa área. Estas reglas son deliberadamente concretas y adaptadas al proyecto.
+
+- `backend/app/core` (config, security, middleware):
+  - Objetivo: preservar seguridad, carga perezosa de settings y dependencias reutilizables.
+  - Proceso general: 1) Revisar `get_settings()` y variables requeridas; 2) Preferir carga perezosa (call-sites, dependencias) antes de instanciar settings a nivel de módulo; 3) Validar que cambios no rompan la colección de tests; 4) Añadir/actualizar tests unitarios cuando se modifica behavior de `get_db()` o `security`.
+  - Recursos: Pydantic Settings v2, FastAPI dependencies.
+
+- `backend/app/models` (ORM, migraciones):
+  - Objetivo: mantener modelos portables entre schemas (public vs tenant).
+  - Proceso general: 1) Buscar tablas/relaciones existentes; 2) Mantener declaraciones `__table_args__` y ForeignKey con schema-agnostic patterns; 3) Proponer migración (Alembic) para cambios de columna/índices; 4) Añadir tests de migración si el cambio es estructural.
+
+- `backend/app/routers` (API surface):
+  - Objetivo: routers claros, `Depends` reutilizables, permisos por dependencia.
+  - Proceso general: 1) Proponer cambios por router con diffs pequeños; 2) Evitar lógica pesada en handlers (mover a `services/` o `core/`); 3) Añadir contract tests (TestClient) para endpoints modificados.
+
+- `backend/tests` (unit + integration):
+  - Objetivo: tests reproducibles y claros (unit vs integration separation).
+  - Proceso general: 1) Antes de cambiar tests, ejecutar localmente los casos afectados; 2) Para integration tests, validar DSN y fixtures (`.env.docker`, `DOCKER_TEST_MASTER_DATABASE_URL`); 3) Si se introduce un parche en un test (como el fix de tenancy), documentar en `docs/tests.md` y `openmemory.md`.
+
+- `backend/tests/db_init` / `sql/provisioning` (bootstrap SQL):
+  - Objetivo: scripts idempotentes y compatibles con imágenes Postgres usadas en CI/dev.
+  - Proceso general: 1) Evitar parámetros específicos de versiones (condicionar o eliminar `SET` que no existen en PG15/17); 2) Probar restore en una instancia limpia de Postgres (docker-compose); 3) Documentar requisitos de versión en `docs/tests.md`.
+
+- `docs/` and `.github/plans/` (documentación y PBIs):
+  - Objetivo: mantener trazabilidad de decisiones y PBIs compactos.
+  - Proceso general: 1) Al aplicar cambios técnicos, añadir entrada en `openmemory.md`; 2) Actualizar el PBI asociado (marcar estado y resumen); 3) Añadir notas en `docs/tests.md` o `README.md` si afecta al developer workflow.
+
+- `scripts/` (herramientas y utilidades):
+  - Objetivo: scripts reproducibles, no sensibles, documentación inline.
+  - Proceso general: 1) Verificar que scripts sean idempotentes y tengan `--help`; 2) Añadir ejemplos de uso en README o en el mismo script; 3) Evitar imprimir secretos.
+
+Notas sobre activación de skills:
+- El agente debe preferir usar la skill de una carpeta cuando el cambio propuesto modifica archivos dentro de esa carpeta. Las skills son ligeras (procedimientos) y no reemplazan la revisión humana: siempre pedir aprobación para cambios en más de 2 archivos o cambios que afecten DB/seguridad.
+
+Referencias rápidas (ejemplos de buenas prácticas):
+- Agent Skills (VS Code): https://code.visualstudio.com/docs/copilot/customization/agent-skills
+- Pydantic Settings v2: https://docs.pydantic.dev/latest/concepts/pydantic_settings/
+- FastAPI dependencies pattern: https://fastapi.tiangolo.com/tutorial/dependencies/

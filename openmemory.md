@@ -263,26 +263,26 @@
 
 		## Uso del agente y sus skills
 
-		- **Rol del agente:** actúa como pair-programmer: explica cambios, pide confirmación antes de ejecutar y aplica cambios de forma incremental.
-		- **Reglas clave (resumen de `.github/copilot-instructions.md`):**
-			- Explicar antes de ejecutar y pedir aprobación explícita para cambios no triviales.
-			- No efectuar cambios destructivos sin permiso; avisar y proponer rollback.
-			- Priorizar enfoque pedagógico: pasos incrementales, ejemplos comentados y referencias.
-			- Seguridad: nunca almacenar secretos en el repo; usar `.env.example` y secrets managers.
-		- **Skills / herramientas que el agente usa en este repo:**
-			- Lectura: `read_file`, `file_search`, `grep_search` para analizar código y contexto.
-			- Escritura/edición: `apply_patch` para editar archivos (diffs mínimos y dirigidos).
-			- Gestión de tareas: `manage_todo_list` para plan y seguimiento de pasos.
-			- Ejecución: `run_in_terminal` / `run_task` para ejecutar comandos, tests y builds cuando el entorno lo permita.
-			- Búsqueda documental: `mcp_context7_get-library-docs` / web-search para validar prácticas (p.ej. JWKS, Supabase).
-			- Inspección: `get_errors` para revisar errores de compilación/test tras cambios.
-		- **Flujo operativo del agente:**
-			1. Buscar contexto y preferencias del proyecto (openmemory + instrucciones).  
-			2. Proponer cambio y esperar aprobación.  
-			3. Aplicar parche(es) mínimos con `apply_patch`.  
-			4. Ejecutar pruebas/chequeos apropiados.  
-			5. Actualizar `openmemory.md` y la lista de TODOs (`manage_todo_list`) con lo realizado.
-		- **Nota sobre secretos:** el agente detecta patrones de secretos y se niega a almacenarlos; si se requiere almacenar, propondrá redacción en `.env.example` y uso de secrets manager.
+		- **Rol del agente:** compañero de desarrollo (pair-programmer) que aplica cambios seguros, ejecutables y verificables; prioriza explicaciones breves antes de actuar.
+		- **Principios operativos clave:**
+			- Explicar la acción propuesta en 1–2 frases antes de ejecutar.
+			- Pedir aprobación explícita para cambios que afecten múltiples archivos o flujos de datos.
+			- Evitar cambios destructivos sin plan de rollback; notificar riesgos y alternativas.
+			- No almacenar ni transmitir secretos; usar `.env.example` y gestores de secretos.
+		- **Skills / herramientas usadas (repositorio):**
+			- Lectura y búsqueda: `read_file`, `file_search`, `grep_search`, `semantic_search`, `mcp_exa_search_get_code_context_exa`.
+			- Edición: `apply_patch` (parches pequeños y dirigidos).
+			- Gestión de trabajo: `manage_todo_list` (planificación y seguimiento de pasos).
+			- Ejecución y verificación: `run_in_terminal`, `run_task` (tests, linters, comandos de build cuando el entorno lo permita).
+			- Documentación y referencias: `mcp_context7_get-library-docs`, `mcp_exa_search_web_search_exa` para validar prácticas y APIs.
+			- Diagnóstico: `get_errors`, lectura de salidas de test/terminal para iterar sobre fallos.
+		- **Flujo de trabajo recomendado:**
+			1. Ejecutar búsquedas contextuales (memoria + repo) antes de cualquier cambio.
+			2. Proponer el cambio y esperar OK del desarrollador si es disruptivo.
+			3. Aplicar parche(s) con `apply_patch` y ejecutar pruebas locales relevantes.
+			4. Si pasa, actualizar `openmemory.md`, `docs/*` y PBIs relacionados; marcar pasos en `manage_todo_list`.
+			5. Si falla, recolectar logs/errores y proponer corrección (no asumir soluciones).
+		- **Seguridad y limpieza:** detectar patrones de secretos en archivos y rechazar su almacenamiento en memoria o commits; ofrecer redacción segura en `.env.example`.
 
 
 	 	- Estado: aplicado el 2026-01-17 en `backend/tests/db_init/01_schema.sql` (para que la inicialización no falle en Postgres local sin la role de Cloud SQL).
@@ -412,6 +412,14 @@ ALGORITHM
 - `PBI-0001` marcado como COMPLETADO.
 - Parche aplicado temporal: `backend/app/core/security/jwks.py` modificado para resolver `Settings` perezosamente dentro de `decode_supabase_token()` y así evitar `pydantic.ValidationError` en la fase de colección de `pytest`.
 - `PBI-0008` creado (Corregir colección y ejecución de tests) y está en progreso; pasos siguientes: ejecutar `uv run manage.py test-all`, añadir fixtures o `.env.test` si procede, y asegurar CI.
+
+## Memory: Fix — `test_create_new_tenant_schema` (2026-01-18)
+
+- **Resumen:** Se corrigió una ambigüedad en el test de integración `backend/tests/test_tenancy.py` que provocaba una aserción falsa sobre la procedencia de una foreign key. El cambio desambigua el JOIN entre `information_schema.table_constraints` y `information_schema.constraint_column_usage` añadiendo la condición `ccu.constraint_schema = tc.constraint_schema`.
+- **Archivo modificado:** `backend/tests/test_tenancy.py` (parche aplicado 2026-01-18).
+- **Motivo:** Los nombres de constraints no son únicos globalmente; la consulta previa podía emparejar la constraint del `tenant_template` en lugar de la creada en el nuevo schema, devolviendo `tenant_template` como resultado de la verificación.
+- **Resultado:** Tests de `backend/tests/` ejecutados localmente y verdes en el entorno de desarrollo. Se marcó `PBI-0008` como completado y se documentó la resolución en la PBI y en `docs/tests.md`.
+
 -
 ## Memory: Workspace Debug & Test Configuration (2026-01-18)
 
