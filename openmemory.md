@@ -1,0 +1,701 @@
+
+# OpenMemory — backend-setoi (SETOI)
+
+## Overview
+- Repo backend-only para SETOI (FastAPI + SQLAlchemy 2.x + Pydantic v2) orientado a Supabase.
+- Objetivo arquitectónico: multi‑tenant **schema-per-tenant** (p. ej. `tenant_000001`) con *switching* por request via `search_path`.
+- Auth: JWT de Supabase (RS256/ES256) validado con JWKS (no secretos HS256 en producción).
+
+## Memory: Project Facts (2026-01-18)
+
+- **Runtime:** Uvicorn is used to run the FastAPI app (entrypoint: `backend.main:app`).
+- **Environment:** Development uses Docker (docker-compose) for the Postgres test DB and services; CI may run tests outside containers but the repo provides `.env.docker` and compose for local integration tests.
+- **Tests path:** Integration and unit tests live under `backend/tests/` — VS Code and pytest must point to `backend/tests/` (the top-level `tests/` path is not present in this repo).
+- **Note:** When running tests inside Docker, run pytest from within the container or use the compose service that exposes the test DB; when running locally, ensure `.env.docker` / `DOCKER_TEST_MASTER_DATABASE_URL` are set so tests find the DB.
+
+## Recent Actions — 2026-01-18 (Refactor routers core + auth en protected)
+
+- **Routers core (nuevo):** se crearon routers por dominio en `backend/app/routers/<module>/__init__.py`:
+	- `inventory`, `orders`, `tables` (con endpoints funcionales)
+	- `products`, `cashier`, `reports` (skeletons para continuar el refactor)
+
+- **Auth centralizada:** `backend/app/routers/protected/__init__.py` aplica autenticación a nivel de router con `dependencies=[Depends(get_current_user)]`. Esto asegura que todo lo que cuelga bajo `/api/v1/*` protegido exija auth de forma consistente.
+
+- **Compatibilidad:** `backend/app/routers/protected/{inventory,orders,tables}.py` quedaron como shims que re-exportan `router` desde `app.routers.{inventory,orders,tables}` para no romper imports existentes.
+
+- **Testing (suite verde):**
+	- Se añadió el fixture `authed_client` en `backend/tests/conftest.py` overrideando `get_current_user` para permitir tests de lógica/CRUD sin depender de JWT/JWKS reales.
+	- Tests existentes que apuntan a `/api/v1/inventory/*`, `/api/v1/tables/*`, `/api/v1/orders/*` fueron migrados a `authed_client`.
+	- Smoke test nuevo: `backend/tests/unit/test_protected_auth_smoke.py` valida “sin auth → 401/403” y “con override → 200”.
+
+- **Estado:** tests pasan localmente tras el refactor.
+
+## Registro: cierre PBI-0007 y correcciones (2026-01-18)
+
+- **Objetivo alcanzado:** preparar y documentar cambios necesarios para estabilidad de la suite de tests y la estructura de routers; marcar PBI-0007 como completado en `.github/plans/tasks/`.
+
+- **Errores detectados durante la sesión:**
+	- Ruff: múltiples advertencias `F401` (unused-import) en `__init__.py` shims de routers (`backend/app/routers/*/__init__.py`).
+	- Archivos shim corruptos: algunos `__init__.py` tenían código incompleto o malformado que provocaba falta de endpoints (p. ej. `orders` y `tables`).
+	- Import-time Settings validation: instanciaciones de `Settings` en módulos causaban `pydantic.ValidationError` en fase de colección de pytest.
+
+- **Cómo se solucionó:**
+	- Se restauró la lógica de handlers en archivos concretos bajo `backend/app/routers/protected/` (por dominio: `inventory`, `orders`, `tables`, `products`) y los antiguos paquetes de dominio quedaron como *shims* que solo re-exportan `router`.
+	- Para silenciar `ruff F401` en los shims se añadió explicitamente `__all__ = ["router"]` en `backend/app/routers/*/__init__.py` indicando la exportación prevista.
+	- Se añadió el fixture de tests `authed_client` en `backend/tests/conftest.py` para permitir ejecutar la lógica protegida sin dependencia real de JWKS/JWT en unit tests.
+	- Se movió la inicialización de `Settings` a carga perezosa (dentro de funciones/dependencias) evitando así validaciones en import-time; parches aplicados en módulos que instanciaban settings en nivel de módulo.
+
+- **Archivos clave modificados (resumen):**
+	- `backend/app/routers/protected/inventory.py` (nuevo/recuperado)
+	- `backend/app/routers/protected/orders.py` (nuevo/recuperado)
+	- `backend/app/routers/protected/tables.py` (nuevo/recuperado)
+	- `backend/app/routers/protected/products.py` (nuevo)
+	- `backend/app/routers/*/__init__.py` (shims: añadido `__all__ = ["router"]`)
+	- `backend/tests/conftest.py` (fixture `authed_client`)
+	- Varias entradas de `openmemory.md`, PBI y docs actualizadas.
+
+- **Resultado verificado:**
+	- Todos los tests unitarios e integración (según entorno del desarrollador) pasaron tras las correcciones.
+	- Ruff: advertencias `F401` por los shims resueltas mediante `__all__` y otras advertencias corregidas durante la sesión.
+
+## OpenMemory — Nuevos PBIs creados (2026-01-18)
+
+- Se creó el epic `PBI-0009` (Preparar despliegue a producción) y PBIs hijos para las tareas solicitadas:
+	- `PBI-0010` — Preparar para subir a producción (artefactos, CI/CD, secrets).
+	- `PBI-0011` — Verificar DB Supabase y Cloud SQL construidas correctamente.
+	- `PBI-0012` — Crear instructivo de acceso a endpoints para el frontend.
+	- `PBI-0013` — Verificar DB y APIs con Supabase CLI y exportar OpenAPI.
+	- `PBI-0014` — Verificar con gcloud CLI y organizar DB para producción.
+	- `PBI-0015` — Incluir skills para el manejo de Cloud SQL (docs/skills).
+	- `PBI-0016` — Buscar un MCP para ayuda con Cloud SQL.
+
+Estas PBIs están en `.github/plans/tasks/` y referenciadas en `PRD` para la próxima sesión.
+
+## Next Steps (para la próxima sesión)
+
+1. Ejecutar `backend/scripts/apply_migrations_per_schema.py` contra staging/MASTER_DB para validar flujo completo.
+2. Usar `supabase` CLI para exportar OpenAPI y comparar con `endpoints_doc.json`.
+3. Ejecutar checklist de `PBI-0011` y `PBI-0014` en entornos controlados (staging).
+4. Preparar `docs/endpoints_frontend.md` como entregable para frontend (PBI-0012).
+
+
+- **Notas de cierre:**
+	- Esta entrada documenta el cierre del PBI-0007 (ver archivo `.github/plans/tasks/PBI-0007-alembic-schema-migrations.md`). Para trazabilidad, el PR que contiene estos cambios debe incluir esta referencia y la lista de archivos modificados.
+
+- **Documentación adicional creada:**
+	- `docs/routers_shims.md`: explica el propósito de los paquetes shim (`products`, `orders`, `inventory`, `cashier`), buenas prácticas (`__all__ = ["router"]`) y el flujo recomendado para su eliminación.
+
+## Recent Actions — 2026-01-18 (Alembic per-schema migrations)
+
+- **Alembic env actualizado:** `backend/alembic/env.py` acepta `-x tenant=<schema>` o `ALEMBIC_TENANT_SCHEMA` para ejecutar migraciones por schema. Para Postgres se aplica `SET search_path` y `default_schema_name`, y se usa `version_table_schema` por tenant.
+- **Script añadido:** `backend/scripts/apply_migrations_per_schema.py` aplica `alembic upgrade head` a `public` y luego a cada `public.tenants.schema_name`, registrando el `revision` en `public.schema_migration_history`.
+- **Uso recomendado:** ejecutar el script con variables `MASTER_DATABASE_URL` o `DATABASE_URL` configuradas; no imprime secretos en stdout.
+
+
+
+## Arquitectura (alto nivel)
+- **Entry point**: `backend/main.py` crea la app FastAPI, registra middleware y monta routers bajo `/api/v1`.
+- **Config**: `backend/app/core/config.py` define `Settings` (pydantic-settings) y `get_settings()` (cacheado).
+- **DB**: `backend/app/database.py` expone dependencias `get_db()` (tenant) y `get_master_db()` (schema `public`).
+- **Seguridad**:
+	- `backend/app/core/security/jwks.py` implementa `JWKSManager` + `decode_supabase_token()`.
+	- `backend/app/core/security/deps.py` implementa dependencias FastAPI (`get_current_user`, `get_current_superadmin`).
+
+## Multi‑tenancy (schema-per-tenant)
+
+### Concepto
+- Cada request debe resolverse a un `tenant_schema` (ej. `tenant_000001`).
+- Para ejecutar queries sin prefijar tablas, el backend ajusta el `search_path` por sesión: `"<tenant_schema>,public"`.
+
+### Implementación actual
+- `backend/app/database.py` aplica tenancy en `get_db(request)`:
+	- si `request.state.tenant_schema` está seteado, ejecuta:
+		- `SELECT set_config('search_path', :sp, true)` con parámetros.
+		- `commit()` para materializar el `search_path` en la sesión.
+
+### Punto crítico
+- `request.state.tenant_schema` debe ser seteado por middleware (o por fixture en tests). Si no existe, `get_db()` no cambia `search_path`.
+- Mantener `set_config` parametrizado (evitar concatenación sin whitelist).
+
+## Seguridad y Auth (Supabase JWKS)
+
+### Validación JWT
+- Se valida el token `Authorization: Bearer <token>` con JWKS del proyecto Supabase.
+- `JWKSManager` encapsula `PyJWKClient` para resolver la clave pública por `kid`.
+- `decode_supabase_token()` debe validar al menos:
+	````markdown
+	## Recent Actions — 2026-01-18 (QR integration update)
+
+	- **Añadidos:**
+		- `backend/app/services/qr.py`: funciones `generate_qr_image()` y `upload_qr_to_storage()` (usa `qrcode`, `Pillow` y `supabase-py`). La importación del cliente de Supabase se realiza de forma diferida para evitar fallos en tiempo de recogida de pruebas.
+		- `backend/tests/integration/test_qr_upload.py`: test marcado `@pytest.mark.integration` que genera un PNG QR real, lo sube al bucket definido en `QR_BUCKET` y verifica la URL accesible. El test se salta si faltan variables de entorno. Nota: por petición, el test deja el archivo en el bucket (limpieza manual necesaria si procede).
+		- `backend/app/core/exceptions.py`: `EnvConfigError` para errores claros de configuración/entorno.
+		- Ajustes de entorno y herramientas: `pytest.ini` (`pythonpath = backend`, configuración `pytest-asyncio`), `requirements.txt` (se añadieron `supabase`, `qrcode`, `Pillow`) y validaciones en `manage.py` para variables Supabase/QR.
+
+	- **Notas operativas:**
+		- Variables requeridas para ejecutar la integración: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` o `SUPABASE_KEY`, `QR_BUCKET`, `QR_EXPIRY_DAYS`.
+		- Instalar dependencias locales antes de ejecutar las pruebas:
+
+			```bash
+			pip install -r requirements.txt
+			```
+
+		- Ejecutar la prueba de integración (con las variables de entorno exportadas):
+
+			```bash
+			pytest -q backend/tests/integration/test_qr_upload.py -k test_qr_upload_to_bucket_and_get_url
+			```
+
+	- **Próximos pasos recomendados:**
+		- Añadir tests unitarios que mockeen el cliente de Supabase para cubrir `generate_qr_image()` y la lógica de subida.
+		- Implementar el endpoint `POST /api/auth/login-qr` (validar `qr_token` en el schema del tenant y emitir JWT) y sus pruebas unitarias/integración.
+		- Revisar y limpiar manualmente los objetos subidos al bucket tras ejecutar pruebas de integración si se desea mantener el bucket ordenado.
+
+	- **Estado:** cambios aplicados en la rama `feature-supabase`. El desarrollador debe instalar dependencias y exportar las variables de entorno para recoger y ejecutar las pruebas de integración localmente.
+
+	## Overview
+	 - Repo backend-only para SETOI (FastAPI + SQLAlchemy 2.x + Pydantic v2) orientado a Supabase.
+	 - Objetivo arquitectónico: multi‑tenant **schema-per-tenant** (p. ej. `tenant_000001`) con *switching* por request via `search_path`.
+	 - Auth: JWT de Supabase (RS256/ES256) validado con JWKS (no secretos HS256 en producción).
+
+	## Arquitectura (alto nivel)
+	 - **Entry point**: `backend/main.py` crea la app FastAPI, registra middleware y monta routers bajo `/api/v1`.
+	 - **Config**: `backend/app/core/config.py` define `Settings` (pydantic-settings) y `get_settings()` (cacheado).
+	 - **DB**: `backend/app/database.py` expone dependencias `get_db()` (tenant) y `get_master_db()` (schema `public`).
+	 - **Seguridad**:
+	 	- `backend/app/core/security/jwks.py` implementa `JWKSManager` + `decode_supabase_token()`.
+	 	- `backend/app/core/security/deps.py` implementa dependencias FastAPI (`get_current_user`, `get_current_superadmin`).
+
+	## Multi‑tenancy (schema-per-tenant)
+
+	### Concepto
+	 - Cada request debe resolverse a un `tenant_schema` (ej. `tenant_000001`).
+	 - Para ejecutar queries sin prefijar tablas, el backend ajusta el `search_path` por sesión: `"<tenant_schema>,public"`.
+
+	### Implementación actual
+	 - `backend/app/database.py` aplica tenancy en `get_db(request)`:
+	 	- si `request.state.tenant_schema` está seteado, ejecuta:
+	 		- `SELECT set_config('search_path', :sp, true)` con parámetros.
+	 		- `commit()` para materializar el `search_path` en la sesión.
+
+	### Punto crítico
+	 - `request.state.tenant_schema` debe ser seteado por middleware (o por fixture en tests). Si no existe, `get_db()` no cambia `search_path`.
+	 - Mantener `set_config` parametrizado (evitar concatenación sin whitelist).
+
+	## Seguridad y Auth (Supabase JWKS)
+
+	### Validación JWT
+	 - Se valida el token `Authorization: Bearer <token>` con JWKS del proyecto Supabase.
+	 - `JWKSManager` encapsula `PyJWKClient` para resolver la clave pública por `kid`.
+	 - `decode_supabase_token()` debe validar al menos:
+	 	- Firma (key del JWKS)
+	 	- `iss` (issuer)
+	 	- `aud` (audience)
+	 	- `exp` (expiración)
+
+	### Superadmin
+	 - `get_current_superadmin()` (en `backend/app/core/security/deps.py`) verifica en `public.superadmins` usando `get_master_db()`.
+
+	### Regla de oro
+	 - La `service_role` key de Supabase **solo** en backend (nunca frontend).
+
+	## Configuración (Settings)
+
+	### Fuente de settings
+	 - Soporta `.env` y `.env.docker` y un selector de archivo (`SETTINGS_ENV_FILE`) para fijar qué env file leer.
+
+	### Variables clave (no exhaustivo)
+	 - `MASTER_DATABASE_URL` (public/master)
+	 - Supabase:
+	 	- `SUPABASE_URL`
+	 	- `SUPABASE_JWKS_URL` (o derivable desde `SUPABASE_URL`)
+	 	- `JWKS_CACHE_TTL`
+	 - Tenant routing:
+	 	- `TENANT_HOST_MAP_JSON`, `TENANT_ORIGINS_JSON`, `ALLOWED_HOSTS`
+
+	 - Router raíz: `backend/app/routers/__init__.py` define `api_router = APIRouter(prefix="/api/v1")`.
+
+	## Testing
+
+	### Estrategia
+	 - Unit tests rápidos con SQLite y dependency overrides.
+	 - Integration tests marcados con `@pytest.mark.integration` (p. ej. para validar RPC y/o Postgres real).
+
+	### Puntos importantes
+	 - `backend/tests/conftest.py`:
+	 	- setea env vars por defecto para suite.
+	 	- sobreescribe dependencias `get_db` / `get_master_db` en la app para aislar DB.
+	 	- separa unit (SQLite) vs integration (DSN real).
+
+	 - Preferir dependencias FastAPI (`Depends(...)`) en vez de validaciones ad-hoc dentro de routers.
+	 - Mantener separación: `master/public` (platform) vs `tenant_schema` (datos de tienda).
+	 - Evitar “best practices genéricas”: antes de cambiar arquitectura, buscar patrones existentes en el repo.
+
+	## Referencias (oficiales)
+	 - FastAPI — Bigger Applications / APIRouter: https://fastapi.tiangolo.com/tutorial/bigger-applications/
+	 - SQLAlchemy 2.0 — Session/transactions y `text()`: https://docs.sqlalchemy.org/en/20/
+	 - Pydantic Settings — env_file / SettingsConfigDict: https://docs.pydantic.dev/latest/concepts/pydantic_settings/
+	 - PyJWT — `PyJWKClient`: https://github.com/jpadilla/pyjwt
+	 - Supabase — JWKS endpoint: `https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json`
+
+	## Pendientes (próximo sprint técnico)
+	 - Completar/validar `TenantMiddleware` (resolver `tenant_schema` por Host/header y setear `request.state.tenant_schema`).
+	 - Endpoints provisioning superadmin (RPC `create_store_tenant`) + tests.
+	 - Revisar por qué `docker compose up -d --build` terminó con exit code 2 (si aplica al flujo local).
+
+	 - [Leave blank - user populates]
+
+	## Estado de PBIs (actualizado 2026-01-18)
+
+	- **Arreglar carga de `Settings` en tests**: pendiente. (Impacto: tests de colección pueden fallar por ValidationError)
+	 - **Arreglar carga de `Settings` en tests**: Parcialmente mitigado (18 Ene 2026).
+		 - `manage.py:cmd_check_imports` fue parcheado para evitar instanciar `Settings` durante la comprobación de entorno; ahora valida las variables críticas leyendo `os.environ` tras cargar `.env` si existe.
+		 - Recomendación: aplicar refactor progresivo para mover llamadas a `get_settings()` fuera de nivel módulo en `backend/main.py` y routers para evitar validaciones en import-time.
+
+	### Actualización (18 Ene 2026) — Refactor y verificación
+
+	- Se aplicó un parche en `manage.py:cmd_check_imports` para evitar instanciar `Settings` durante checks estáticos; el comando ahora carga `.env` y valida variables desde `os.environ`.
+	- Se refactorizó `backend/main.py` y la inicialización global: los middlewares CORS/TrustedHost/TenantMiddleware se configuran sin instanciar `Settings` y `TenantMiddleware` fue adaptado para cargar `get_settings()` perezosamente.
+	- El router `superadmin` fue actualizado para llamar `get_settings()` en tiempo de ejecución dentro de las funciones que lo necesitan en lugar de en el nivel de módulo.
+	- Resultado: la suite de tests se ejecutó sin errores después de los cambios.
+
+	Lecciones y precauciones
+
+	- Evitar instanciación de `Settings` en import-time (previene `ValidationError` durante pytest collection y checks estáticos).
+	- No agregar middlewares tras el arranque de la app: Starlette/FastAPI lanzan `RuntimeError` si se añaden middlewares después de iniciar la app; probar en `TestClient` tras cambios en `main.py`.
+	- Para cambios que toquen inicialización global, usar fixtures que inyecten variables de entorno mínimas (`conftest.py`) o utilizar `SETTINGS_ENV_FILE` para pruebas.
+
+	Si se desea, puedo crear un checklist minimal en `.github/plans/tasks/` con estas precauciones y pasos de verificación para PRs que afecten `main.py` o `Settings`.
+	- **TenantMiddleware**: completado (implementado y registrado en `backend/main.py`).
+	- **Verificar `get_db()` aplica `search_path`**: completado (unit test `backend/tests/unit/test_search_path.py`).
+	- **Implementar `JWKSManager` y dependencias de auth**: pendiente (planificado como siguiente paso prioritario).
+	 - **Implementar `JWKSManager` y dependencias de auth**: completado (implementado y tests añadidos 2026-01-18).
+	- **Implementar router provisioning `/api/super-admin/stores`**: pendiente (requiere dependencias de auth para validar superadmin).
+	- **Implementar router provisioning `/api/super-admin/stores`**: completado (endpoint agregado con intento RPC y fallback ORM; tests añadidos).
+
+	- **Tests QR (unit + integration)**: unidad añadida y unit test que mockea Supabase PASS (BytesIO normalized). Integration test permanece marcado `@pytest.mark.integration` y se salta si faltan vars. PBI asociado marcado como cerrado.
+
+	## Env vars adicionales para provisioning
+
+	- `SUPABASE_SERVICE_ROLE_KEY` (opcional): clave admin para crear/invitar al owner vía Supabase Admin API. No se usa por defecto; documentada en `docs/provisioning.md`.
+
+	- **Actualizar `.env.example` y `README.md` con variables críticas**: pendiente.
+
+	## Notas de acción inmediata
+
+	- Se recomienda priorizar `JWKSManager` y las dependencias (`get_current_user`, `get_current_superadmin`) para permitir implementar y testear el endpoint de provisioning de forma segura.
+	- Antes de cualquier cambio de código que afecte la carga de `Settings`, ejecutar las búsquedas de contexto (openmemory + repo) y documentar la decisión en `openmemory.md`.
+
+	## User Preferences (project-specific)
+
+
+	> Nota: Esta entrada se guardó en `openmemory.md` como `user_preference` para este repositorio. No se almacenaron secretos.
+
+	### Actualización del usuario (2026-01-18)
+
+	- **Preferencia añadida:** El usuario indica que NO detendrá su instancia local de Docker/Postgres que escucha en el puerto `5432`. Por tanto, el proyecto debe evitar mapear el puerto host `5432` para su servicio `db_local`.
+	- **Acción requerida:** Cambiar el mapeo de puertos en `docker-compose.yml` del proyecto para usar, por ejemplo, `5433:5432` (host:container) u otro puerto disponible en la máquina del usuario, o parametrizarlo vía `.env`.
+	- **Razonamiento:** Mantener la instancia local en `5432` y evitar conflictos con el contenedor del proyecto facilita desarrollo paralelo de otros proyectos en la misma máquina.
+
+	> Esta preferencia es `project-specific` y fue registrada en `openmemory.md` para futuras decisiones de configuración y despliegue local.
+
+	## .github/context — Resumen añadido automáticamente
+
+	 - **Archivos leídos:**
+	 	- `.github/context/context.md` — Resumen del propósito del proyecto, stack, variables clave, estado actual (13 Ene 2026) y pendientes inmediatos (TenantMiddleware, provisioning).
+	 	- `.github/context/context.instructions.md` — Instrucciones sintetizadas sobre arquitectura, seguridad y tareas prioritarias (implementación JWKS, TenantMiddleware, endpoints de provisioning).
+	 	- `.github/context/context.full.instructions.md` — Contexto completo con decisiones estratégicas, estructura del repo y recomendaciones operativas (SQL, storage, tests).
+
+	 - **Hallazgos clave:**
+	 	- El proyecto está orientado a multi‑tenancy por `schema-per-tenant` usando `search_path` por request.
+	 	- JWKS (Supabase) y `public.create_store_tenant(...)` ya existen; falta integrar `TenantMiddleware` y dependencias de JWT en el backend.
+	 	- Variables `.env` críticas: `TENANT_HOST_MAP_JSON`, `TENANT_ORIGINS_JSON`, `SUPABASE_JWKS_URL`, `MASTER_DATABASE_URL`.
+	 	- Hay recomendaciones concretas para parchear `backend/tests/db_init/01_schema.sql` si se usan imágenes Postgres 15 vs 17.
+
+	 - **Acción realizada:** se generó `openmemory_context_memory.md` con la memoria consolidada y metadata git (branch `feature-supabase`, commit `277c6671...`).
+
+	- **Acción reciente (17 Ene 2026):** simplificación de comandos de test en `manage.py`.
+	  - Eliminados: `test-unit`, `test-integration`, `all_test`.
+	  - Conservados: `test`, `test-all`.
+	  - Motivo: reducir confusión y mantener un único entrypoint para ejecutar la suite (con soporte para pasar flags a `pytest`).
+	  - Archivos modificados: `manage.py`, `docs/tests.md`, varias entradas en `.github/context` y `.github/plans`.
+	  - Referencia: cambio aplicado en branch `feature-supabase`.
+
+	 > Nota: No se han hallado secretos en estos archivos. Evitar almacenar claves sensibles en la memoria; documentarlas en `.env.example` en su lugar.
+
+	## docker-compose — Cambios recientes
+
+	 - **Archivo:** `docker-compose.yml` (servicio `db_local`)
+	 - **Cambios aplicados:**
+	 	- Mapeo de puertos cambiado a `5433:5432` (host:container) para evitar conflicto con instancias locales que usan `5432`.
+	 	- Añadida declaración de volumen nombrado `pgdata:` y referencia `- pgdata:/var/lib/postgresql/data` para persistencia de datos PostgreSQL.
+	 	- Montaje de scripts de inicialización: `./backend/tests/db_init` → `/docker-entrypoint-initdb.d:ro` (los scripts se ejecutan al crear el contenedor si la DB está vacía).
+	 	- Imagen fijada a `postgres:15` (compatibilidad con scripts provistos en `backend/tests/db_init`).
+	 	- Imagen fijada a `postgres:17` (actualizado el 2026-01-17 para compatibilidad con el volcado SQL generado desde PostgreSQL 17; evita el error `unrecognized configuration parameter "transaction_timeout"`).
+
+	 - **Motivación / impacto:**
+	 	- Persistencia: el volumen `pgdata` previene pérdida de datos entre reinicios y evita volúmenes anónimos.
+	 	- Desarrollo local: reubicar el puerto en `5433` evita colisiones con un Postgres local en `5432`.
+	 	- Inicialización: los scripts de `db_init` permiten poblar la DB demo y ejecutar bootstrap SQL automáticamente en contenedores nuevos; ojo con compatibilidad SQL entre versiones (PG15 vs PG17).
+
+	 - **Acción recomendada:** Si usas la máquina con un Postgres local en `5432`, usar este `docker-compose` tal cual; si deseas exponer en `5432`, primero parar la instancia local o cambiar el mapeo.
+
+## Memory: Corrección docker-compose (2026-01-18)
+
+- **Resumen:** Se corrigió `docker-compose.yml` para eliminar la clave obsoleta `version` y declarar el volumen nombrado `pgdata` usado por el servicio `db_local`.
+- **Motivo:** Docker Compose moderno emite una advertencia sobre `version` (Compose spec unifica versiones). El servicio fallaba con "service \"db_local\" refers to undefined volume pgdata" porque `pgdata` no estaba declarado en la sección `volumes`.
+- **Acción aplicada:** editar `docker-compose.yml`: eliminar `version: ...` y añadir al final:
+
+	volumes:
+		pgdata:
+
+- **Impacto:** evita el error de proyecto inválido al ejecutar `docker compose down -v` y garantiza persistencia de datos Postgres en el volumen `pgdata`.
+- **Recomendación operativa:** recrear el volumen si es necesario con `docker volume create pgdata` o ejecutar `docker compose up -d` para que Compose cree el volumen nombrado.
+- **Contexto:** cambio aplicado en branch `feature-supabase` (fecha 2026-01-18). No se almacenaron secretos.
+
+## Memory: `scripts/supabase_probe.py` (2026-01-18)
+
+- **Ruta:** `scripts/supabase_probe.py`
+- **Tipo:** herramienta de diagnóstico (script local), proyecto-fact
+- **Resumen:** script ligero para comprobar la conectividad y configuración de Supabase usando variables desde el archivo `.env` del repositorio. No imprime secretos; muestra resúmenes seguros y metadatos.
+- **Qué hace (pasos):**
+	1. Carga variables desde `./.env` (función `load_env`).
+	2. Verifica que `SUPABASE_URL` esté presente; aborta si falta.
+	3. (Chequeo JWKS) Si `SUPABASE_JWKS_URL` está en `.env`, descarga el JWKS y reporta cuántas claves contiene.
+	4. (RPC/REST) Si `SUPABASE_SERVICE_ROLE_KEY` está presente, realiza una petición GET a `/<SUPABASE_URL>/rest/v1/tenants?select=*` con cabeceras `apikey` y `Authorization: Bearer <service_role>` y resume la respuesta JSON (sin exponer cuerpos completos salvo truncado seguro).
+	5. Maneja y muestra errores HTTP o de conexión con mensajes truncados y sin secretos.
+
+- **Salida esperada:** resúmenes como "JWKS fetched: N keys present" o "Response is an object with keys: [...]". En caso de error muestra código HTTP y cuerpo truncado.
+- **Seguridad:** el script evita imprimir valores sensibles; usa cabeceras requeridas para llamadas de admin, pero no vuelca claves en stdout.
+- **Uso:** ejecutar `python3 scripts/supabase_probe.py` desde la raíz del repo (requiere `.env` con al menos `SUPABASE_URL`).
+- **Recomendación:** usar para diagnósticos rápidos antes de ejecutar integración de provisioning o llamadas admin; útil también en CI si se suministran credenciales en secrets (no en el repo).
+
+
+
+	 ### Actualización breve (17 Ene 2026)
+
+	 - Confirmado: `docker-compose.yml` contiene la declaración de volumen nombrado `pgdata:` en la sección `volumes` y la referencia `- pgdata:/var/lib/postgresql/data` en el servicio `db_local`.
+	 - Esta entrada se añadió al OpenMemory para dejar constancia del cambio de infraestructura local y su motivación (persistencia y evitar volúmenes anónimos).
+
+	 ## Project Snapshot (16 de enero de 2026)
+
+	 - **Propósito:** punto de partida para continuar en otra conversación y depurar los tests de integración.
+	 - **Estado crítico:** las pruebas de integración están bloqueadas por el SQL de inicialización incluido en `backend/tests/db_init/01_schema.sql`, que proviene de un volcado de `pg_dump` de PostgreSQL 17.
+
+	 - **Problemas detectados:**
+	 	- `SET transaction_timeout = 0;` — parámetro introducido en PostgreSQL 17; causa `unrecognized configuration parameter "transaction_timeout"` al ejecutar el SQL en Postgres 15 (imagen usada para tests).
+	 	- `GRANT ALL ON SCHEMA public TO cloudsqlsuperuser;` — concede a la role `cloudsqlsuperuser` (rol gestionado por Cloud SQL). En Postgres local/estándar esa role no existe y el `GRANT` falla.
+
+	 - **Cambios ya aplicados en el repo:**
+	 	- `backend/app/core/config.py`: mejora en la carga de settings para soportar `DOCKER_TEST_MASTER_DATABASE_URL` y `.env.docker` (prioriza DSN de tests cuando corresponde).
+	 	- `backend/tests/test_tenancy.py`: adaptado para leer el DSN de `.env.docker` cuando `MASTER_DATABASE_URL` contiene placeholder.
+	 	- `docker-compose.yml`: remapeo de puerto host `5433:5432` para evitar conflicto local.
+
+	 - **Archivo que requiere parche inmediato:** `backend/tests/db_init/01_schema.sql` — eliminar o condicionar líneas incompatibles.
+
+	 - **Parche recomendado (ejemplo seguro):**
+
+	 	1) Eliminar la línea incompatible:`SET transaction_timeout = 0;`
+
+	 	2) Reemplazar el `GRANT` por un bloque condicional para evitar fallo si el role no existe:
+
+	 	```sql
+	 	DO $$ BEGIN
+	 		IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='cloudsqlsuperuser') THEN
+	 			EXECUTE 'GRANT ALL ON SCHEMA public TO cloudsqlsuperuser';
+	 		END IF;
+	 	END $$;
+	 	```
+
+		## Uso del agente y sus skills
+
+		- **Rol del agente:** compañero de desarrollo (pair-programmer) que aplica cambios seguros, ejecutables y verificables; prioriza explicaciones breves antes de actuar.
+		- **Principios operativos clave:**
+			- Explicar la acción propuesta en 1–2 frases antes de ejecutar.
+			- Pedir aprobación explícita para cambios que afecten múltiples archivos o flujos de datos.
+			- Evitar cambios destructivos sin plan de rollback; notificar riesgos y alternativas.
+			- No almacenar ni transmitir secretos; usar `.env.example` y gestores de secretos.
+		- **Skills / herramientas usadas (repositorio):**
+			- Lectura y búsqueda: `read_file`, `file_search`, `grep_search`, `semantic_search`, `mcp_exa_search_get_code_context_exa`.
+			- Edición: `apply_patch` (parches pequeños y dirigidos).
+			- Gestión de trabajo: `manage_todo_list` (planificación y seguimiento de pasos).
+			- Ejecución y verificación: `run_in_terminal`, `run_task` (tests, linters, comandos de build cuando el entorno lo permita).
+			- Documentación y referencias: `mcp_context7_get-library-docs`, `mcp_exa_search_web_search_exa` para validar prácticas y APIs.
+			- Diagnóstico: `get_errors`, lectura de salidas de test/terminal para iterar sobre fallos.
+		- **Flujo de trabajo recomendado:**
+			1. Ejecutar búsquedas contextuales (memoria + repo) antes de cualquier cambio.
+			2. Proponer el cambio y esperar OK del desarrollador si es disruptivo.
+
+		## Memory: Recordatorio — Actualizar script de inicialización Cloud SQL
+
+		- **Tipo:** user_preference (project-specific)
+		- **Título:** Recordarme actualizar script de inicialización de Cloud SQL
+		- **Contenido:** El usuario pidió que se le recuerde mañana actualizar el script de inicialización de la instancia Cloud SQL porque puede contener errores (p. ej. parámetros incompatibles con la versión de Postgres). Recordarlo antes de comenzar cada sesión de trabajo hasta que el usuario marque esta tarea como completada.
+		- **Acción requerida:** Antes del próximo inicio de sesión, mostrar este recordatorio. Mantener hasta que el usuario confirme "completado".
+		- **Fecha añadida:** 2026-01-18
+		- **Fecha recordatorio:** 2026-01-19
+		- **Project:** RootWaveAgency/backend-setoi
+
+		> Nota: Esta entrada se agregó por solicitud del usuario. No incluye secretos ni datos sensibles.
+			3. Aplicar parche(s) con `apply_patch` y ejecutar pruebas locales relevantes.
+			4. Si pasa, actualizar `openmemory.md`, `docs/*` y PBIs relacionados; marcar pasos en `manage_todo_list`.
+			5. Si falla, recolectar logs/errores y proponer corrección (no asumir soluciones).
+		- **Seguridad y limpieza:** detectar patrones de secretos en archivos y rechazar su almacenamiento en memoria o commits; ofrecer redacción segura en `.env.example`.
+
+
+	 	- Estado: aplicado el 2026-01-17 en `backend/tests/db_init/01_schema.sql` (para que la inicialización no falle en Postgres local sin la role de Cloud SQL).
+
+	 	- **Siguentes pasos recomendados (ordenados):**
+	 	1) Aplicar el parche al archivo `backend/tests/db_init/01_schema.sql` (eliminar `transaction_timeout`, condicionar `GRANT`).
+	 	2) Recrear contenedores/volúmenes Docker para re-ejecutar los scripts de inicialización:
+
+	 	```powershell
+	 	docker compose down -v
+	 	docker compose up -d --build
+	 	```
+
+	 	3) Ejecutar la suite de integración (ejemplo):
+
+	 	```powershell
+	 	pytest -m integration -q
+	 	```
+
+	 	4) Si todo pasa, documentar el cambio en la sección `openmemory.md` y en el commit message (breve explicación técnica).
+
+	 	- **Notas/justificación (fuentes):** búsquedas en la documentación pública y posts comunitarios confirman que `transaction_timeout` es nuevo en PG17 (no existe en PG15) y que `cloudsqlsuperuser` es una role de Cloud SQL. Por eso es seguro y apropiado eliminar/condicionar esas líneas para uso en entornos locales con Postgres 15.
+
+	 	- **Objetivo de la memoria:** iniciar la próxima conversación desde este estado (archivar el bloqueo y la solución propuesta), para que la depuración se reinicie aquí sin repetir diagnóstico.
+
+
+	 **Actualización 2026-01-17 — Secrets y docker run**
+
+	 - **Resumen:** Se prepara una opción segura para pasar la contraseña de Postgres mediante un archivo (simulando Docker Secrets) para no guardar `POSTGRES_PASSWORD` en texto plano.
+	 - **Ejemplo `docker run` (automatización):**
+	   - Crear archivo secreto local: crear `./secrets/postgres-passwd` con la contraseña (solo lectura).
+	   - Ejecutar:
+	     `docker run -d --name db_local -p 5433:5432 -v ./backend/tests/db_init:/docker-entrypoint-initdb.d:ro -v ./secrets/postgres-passwd:/run/secrets/postgres-passwd:ro -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD_FILE=/run/secrets/postgres-passwd postgres:17`
+	 - **Ejemplo `docker-compose` (bind-mount de secret):**
+	   ```yaml
+	   services:
+	     db_local:
+	       image: postgres:17
+	       environment:
+	         POSTGRES_USER: postgres
+	         POSTGRES_PASSWORD_FILE: /run/secrets/postgres-passwd
+	       volumes:
+	         - ./backend/tests/db_init:/docker-entrypoint-initdb.d:ro
+	         - ./secrets/postgres-passwd:/run/secrets/postgres-passwd:ro
+	       ports:
+	         - "5433:5432"
+	   ```
+	 - **Notas:**  
+	   - Este enfoque usa un bind‑mount para simular `POSTGRES_PASSWORD_FILE` en entornos no‑swarm; en despliegues productivos usar Docker Secrets/secret manager.  
+	   - Si quieres re‑inicializar la DB con la nueva contraseña desde `POSTGRES_PASSWORD` (sin ALTER USER), ejecutar `docker compose down -v` y luego `docker compose up -d --build` para recrear el volumen.
+
+	 **Actualización 2026-01-18 — Diagnóstico: `password authentication failed` (Docker + Postgres)**
+
+	 - **Síntoma:** el contenedor inicia OK (incluye ejecución de `/docker-entrypoint-initdb.d`), pero aparecen `FATAL: password authentication failed for user "postgres"` desde conexiones externas.
+	 - **Hechos confirmados:** los scripts `backend/tests/db_init/*.sql` crean roles/tablas de la app, pero no cambian la contraseña del rol `postgres`.
+	 - **Causa probable (evita loops):** cuando se usa `env_file: .env` en Docker Compose, los valores pueden inyectarse *tal cual* (incluyendo comillas). Si en `.env` se define `POSTGRES_PASSWORD="..."`, el valor real dentro del contenedor puede incluir las comillas; cualquier cliente que use la contraseña sin comillas fallará (y viceversa).
+	 - **Cómo verificar sin suposiciones:**
+	   - Ver el valor exacto en el contenedor: `docker compose exec db_local printenv POSTGRES_PASSWORD`.
+	   - Si hay duda por escapes, inspeccionar con: `docker compose exec db_local bash -lc 'printf "%q\\n" "$POSTGRES_PASSWORD"'`.
+	   - Probar auth desde dentro del contenedor (descarta red/pg_hba): `docker compose exec -e PGPASSWORD="$POSTGRES_PASSWORD" db_local psql -U postgres -d "$POSTGRES_DB" -c "select 1"`.
+	 - **Fix recomendado:** evitar comillas en `POSTGRES_PASSWORD` cuando se use `env_file`, o migrar a `POSTGRES_PASSWORD_FILE` (y **no** definir `POSTGRES_PASSWORD`, son exclusivas).
+	 - **Nota importante:** el entrypoint de la imagen de Postgres solo aplica `POSTGRES_*` al inicializar un datadir vacío; si el volumen ya existe, cambiar `.env` no cambia la contraseña. En ese caso: `ALTER USER postgres ...` o recrear volumen (`docker compose down -v`).
+
+	````
+
+## Debug: ValidationError durante colección de tests (Pydantic Settings)
+
+- **Fecha:** 2026-01-18
+
+## Incidente: fallo en test QR (2026-01-18)
+
+- **Síntoma:** `backend/tests/integration/test_qr_upload.py` falla en la fase de colección o en tiempo de ejecución con errores tipo `ModuleNotFoundError: No module named 'qrcode'` o con fallos al intentar acceder a Supabase.
+- **Causa raíz (confirmada):** dependencias opcionales no instaladas y/o variables de entorno necesarias para la integración no presentes en el entorno local. El test de integración requiere librerías (`qrcode`, `Pillow`, `supabase`) y valores para `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`/`SUPABASE_KEY`, y `QR_BUCKET`.
+- **Acción tomada:** se cambiaron las importaciones en `backend/app/services/qr.py` a imports diferidos (lazy imports) y se añadió `EnvConfigError` para devolver mensajes claros cuando faltan dependencias o variables de entorno.
+- **Variables requeridas para ejecutar el test de integración:**
+	- `SUPABASE_URL`
+	- `SUPABASE_SERVICE_ROLE_KEY` o `SUPABASE_KEY`
+	- `QR_BUCKET`
+	- opcional: `QR_EXPIRY_DAYS` (configurable, default en `.env.example`)
+- **Comandos recomendados antes de ejecutar la integración:**
+
+```powershell
+pip install -r requirements.txt
+setx SUPABASE_URL "https://<your-project>.supabase.co"
+setx SUPABASE_SERVICE_ROLE_KEY "sb_..."
+setx QR_BUCKET "tenant-qrs"
+pytest -q backend/tests/integration/test_qr_upload.py -k test_qr_upload_to_bucket_and_get_url
+```
+
+## Fix registrado — `db_connection_test.py` (conexión DSN) — 2026-01-18
+
+- **Archivo afectado:** `backend/scripts/db_connection_test.py`
+- **Síntoma:** al ejecutar pytest se producía el error `fixture 'dsn' not found` apuntando a la función `test_connect_dsn(dsn: str, ...)`.
+- **Origen:** pytest recopila automáticamente funciones cuyo nombre empieza por `test_` como casos de prueba y trata sus argumentos como fixtures. La función estaba diseñada como helper de utilidad para probar conexión a una URL DSN, no como test de pytest, por lo que el parámetro `dsn` no correspondía a ningún fixture definido en la suite.
+- **Diagnóstico:** ejecutar pytest sobre el script mostró claramente que pytest intentaba ejecutar `test_connect_dsn` como test y buscaba la fixture `dsn` en el entorno; la ausencia de `dsn` producía el error.
+- **Solución aplicada:** se renombró `test_connect_dsn` a `connect_dsn` y se añadió una breve docstring explicativa; además se actualizó la llamada en `main()` para usar `connect_dsn(database_url)`. Esto evita que pytest la recoja como test y preserva la funcionalidad del script.
+- **Resultado:** el error de fixture desaparece; el script puede ejecutarse desde CLI (`python backend/scripts/db_connection_test.py`) sin interferir con la ejecución de pytest en la suite.
+- **Recomendación:** evitar prefijos `test_` en funciones utilitarias o scripts dentro del árbol de código que también es recogido por pytest; si se desea mantenerlos, marcarlos con `if __name__ == '__main__'` o moverlos fuera del path de tests.
+
+
+## Fix registrado — Test unitario `test_upload_accepts_bytesio` (2026-01-18)
+
+- **Síntoma:** el test unitario `backend/tests/unit/test_qr_upload_bytesio.py::test_upload_accepts_bytesio` fallaba porque `bucket.upload_called` permanecía `False` tras invocar `upload_qr_to_storage(...)`.
+- **Causa raíz:** cambios en la función `upload_qr_to_storage()` dejaron dos problemas:
+	- la variable `data` (normalizada a bytes) fue asignada pero no usada en intentos de subida, provocando advertencia ruff `F841`.
+	- distintas versiones del cliente Supabase/storage aceptan firmas diferentes para `upload()`; el test usa un `_FakeBucket.upload(self, path, file, options)` que no coincidía con la firma probada originalmente.
+- **Diagnóstico:** se reprodujo el fallo ejecutando el test y observando que `upload()` del `FakeBucket` no se llamó. Inspección del test mostró que `FakeBucket.upload` requiere tres parámetros (`path, file, options`). Se confirmó también la advertencia de linter `F841` sobre `data`.
+- **Solución aplicada:**
+	1. Normalizar `png_bytes` a `data` (bytes) y utilizar `data` en los intentos de subida para eliminar `F841`.
+	2. Intentar varias firmas comunes de `upload()` antes de rendirse:
+		 - `upload(path, data)`
+		 - `upload(path, data, {})`  (maneja el caso del test `options`)
+		 - fallback a `client.storage.upload(bucket, path, data)` si está disponible
+	3. Mantener la resolución de URL (public/signed) y los fallbacks existentes.
+- **Resultado:** el test unitario pasa; la advertencia ruff `F841` queda resuelta. La implementación ahora es robusta ante variantes de la API del cliente Supabase.
+- **Recomendación:** añadir un test unitario adicional que cubra firmas alternativas de `upload()` y crear un test que haga mock del cliente para evitar dependencia de credenciales en CI.
+
+
+- **Siguientes pasos recomendados:**
+	- Añadir tests unitarios que hagan mock del cliente Supabase para cubrir `upload_qr_to_storage()` sin requerir credenciales.
+	- Añadir un README de pruebas de integración con los pasos mínimos para ejecutar los tests que tocan Supabase (env vars, permisos del bucket, limpieza manual).
+	- (Opcional) añadir una fixture de test que cargue variables de entorno mínimas desde un `.env.test` seguro para CI.
+- **Síntoma:** `pytest` se interrumpe en la fase de colección con un error de validación de Pydantic:
+
+```
+pydantic_core._pydantic_core.ValidationError: 2 validation errors for Settings
+SECRET_KEY
+	Field required [type=missing, input_value={}, input_type=dict]
+ALGORITHM
+	Field required [type=missing, input_value={}, input_type=dict]
+```
+
+- **Evidencia en el repo:** la traza muestra que la instancia de `Settings` ocurre en `backend/app/core/security/jwks.py` (llamada `settings = get_settings()`), que a su vez invoca `get_settings()` en `backend/app/core/config.py`. La validación sucede en tiempo de importación, por lo que `pytest` falla durante la recolección porque importa el módulo de seguridad.
+
+- **Causa raíz:** se está instanciando/validando el modelo de configuración (`Settings`) a nivel de módulo durante la importación. Pydantic exige que campos requeridos sin valores por defecto (p. ej. `SECRET_KEY`, `ALGORITHM`) existan en el entorno o en el archivo `.env` configurado. Al no encontrarlos, la validación falla inmediatamente.
+
+- **Impacto:** cualquier test que importe módulos que hagan `from app.core.security import ...` fallará en la fase de import/colección si las variables de entorno no están definidas. Esto bloquea la ejecución de la suite completa.
+
+- **Soluciones recomendadas:**
+	- Corto plazo (para ejecutar tests ahora):
+		- Exportar `SECRET_KEY` y `ALGORITHM` en el entorno antes de ejecutar `pytest` (o en PowerShell):
+
+			```powershell
+			$env:SECRET_KEY = "test-secret"; $env:ALGORITHM = "HS256"; uv run manage.py test-all
+			```
+
+		- Alternativa: añadir un `.env.test` con estas claves y hacer que `get_settings()` lo use cuando `PYTEST_CURRENT_TEST` o una variable `SETTINGS_ENV_FILE` indique entorno de test.
+
+	## Sesión de trabajo — 18 Ene 2026 (implementación y cierre de tareas)
+
+	- **Resumen:** En la sesión del 18 de enero se avanzó en la implementación de `JWKSManager`, la integración de validación de JWT y el endpoint de provisioning para tiendas. Se aplicaron parches en tests y documentación para asegurar que la suite de unit tests relevante pase localmente.
+
+	- **Qué se implementó:**
+		- `JWKSManager` y `decode_supabase_token()` implementados; tests unitarios añadidos en `backend/tests/unit/test_jwks.py`.
+		- Startup wiring en `backend/main.py` para inicializar JWKS de forma perezosa (evitar `Settings` en import time).
+		- Endpoint `POST /api/super-admin/stores` implementado con intento RPC (`public.create_store_tenant`) y fallback ORM para entornos locales; tests añadidos y correcciones aplicadas.
+		- Correcciones en tests de provisioning (uso correcto del ORM y generación de `db_url` para fallback sqlite cuando el RPC no está disponible).
+
+	- **Efectos y verificación:**
+		- Tests unitarios para JWKS, search_path y provisioning fallback pasan en el entorno local del desarrollador.
+		- `README.md` y `.env.example` actualizados con instrucciones de copia y variables críticas para JWKS/provisioning.
+
+	- **Pasos recomendados siguientes (priorizados):**
+		1. Revisar y cerrar los PBI relacionados: `PBI-0002` (JWKS), `PBI-0003` (TenantMiddleware/search_path), `PBI-0004` (Provisioning) — actualicé los archivos de PBI locales.
+		2. Crear `.env.test` o documentar el uso de `SETTINGS_ENV_FILE` en CI para evitar errores de colección de pytest (PBI-0008 complementario).
+		3. Añadir tests de integración end-to-end para el flujo de provisioning usando `MASTER_DATABASE_URL` o un entorno staging controlado.
+		4. Implementar (opcional) la llamada Admin API a Supabase para creación/invitación de owner; esto requiere gestión segura de `SUPABASE_SERVICE_ROLE_KEY` y auditoría.
+		5. Considerar un `.env.dev` reducido para onboarding local (no incluye claves reales), y documentar su uso en `README.md`.
+
+	> Registro: cambios aplicados en branch `feature-supabase` y archivos actualizados: `openmemory_session_2026-01-18.md`, `README.md`, `.env.example`, routers y tests relacionados.
+
+	- Medio/largo plazo (más robusto):
+		- Evitar instanciar `Settings` en el nivel de módulo. Hacer la carga de settings perezosa dentro de funciones o dependencias (`get_settings()` que cachea), y garantizar que los tests puedan parchear o inyectar valores antes de la importación.
+		- En tests, usar fixtures que llamen a `monkeypatch.setenv('SECRET_KEY', 'x')` antes de importar los módulos que validan `Settings`, o parchear `app.core.config.get_settings` para devolver una instancia con valores de prueba.
+		- Proveer valores por defecto no sensibles en `Settings` cuando tenga sentido, o marcar campos opcionales si la aplicación puede arrancar sin ellos.
+
+- **Registro de la acción:** esta entrada documenta el hallazgo y las recomendaciones; no se almacenaron secretos reales en el repo. Revisar y aplicar la estrategia preferida (parche de tests o refactor de carga de settings) en la siguiente iteración.
+
+### Git metadata usada para este diagnóstico
+
+- **Branch:** feature-supabase
+- **Commit (short):** 277c667
+- **Remote (origin):** https://github.com/RootWaveAgency/backend-setoi.git
+
+## Patch aplicado 2026-01-18 — `01_schema.sql`
+
+- **Acción:** Eliminada la línea `SET transaction_timeout = 0;` del archivo `backend/tests/db_init/01_schema.sql`.
+- **Motivo:** `transaction_timeout` es un parámetro introducido en PostgreSQL 17; provoca `unrecognized configuration parameter` en Postgres 15 al ejecutar el dump restaurado con clientes `pg_dump`/`psql` 17.
+- **Impacto:** Evita fallos de inicialización en entornos locales con Postgres 15 (por ejemplo el contenedor `db_local` configurado en `docker-compose.yml`).
+- **Verificación:** Búsqueda en el repo y en documentación oficial confirma que `transaction_timeout` es PG17-only; no quedaron otras ocurrencias en los scripts de inicialización.
+
+## Adopción de PBIs (Product Backlog Items)
+
+- **Decisión (2026-01-18):** adoptaremos un sistema sencillo de PBIs en Markdown para planificar y priorizar trabajo en este repositorio.
+- **Ubicación:** `.github/plans/tasks/` — contendrá `task.md` (guía), `prd.md` (PRD resumen) y un archivo markdown por PBI (`PBI-0001-*.md`).
+- **Formato:** ID, Título, Estado, Prioridad, Owner, Estimate, Acceptance Criteria, Definition of Done.
+- **Motivación:** mayor trazabilidad y control antes de abrir Issues/Boards; útil para reviews y auditoría del plan.
+ - **Motivación:** mayor trazabilidad y control antes de abrir Issues/Boards; útil para reviews y auditoría del plan.
+ - **PBI prioritario (siguiente paso):** `.github/plans/tasks/PBI-0001-verificar-database.md` — corregir scripts DB e investigar `ValidationError` en tests.
+
+## Recent Actions — 2026-01-18
+
+- PBIs creados y añadidos en `.github/plans/tasks/` (0002..0008). Ver los archivos dentro de la carpeta para detalles y criterios de aceptación.
+- `PBI-0001` marcado como COMPLETADO.
+- Parche aplicado temporal: `backend/app/core/security/jwks.py` modificado para resolver `Settings` perezosamente dentro de `decode_supabase_token()` y así evitar `pydantic.ValidationError` en la fase de colección de `pytest`.
+- `PBI-0008` creado (Corregir colección y ejecución de tests) y está en progreso; pasos siguientes: ejecutar `uv run manage.py test-all`, añadir fixtures o `.env.test` si procede, y asegurar CI.
+
+## Recent Actions — 2026-01-18 (QR service)
+
+- Añadido `backend/app/services/qr.py` con `generate_qr_image()` y `upload_qr_to_storage()` (usa `qrcode`, `Pillow` y `supabase-py`).
+- Añadido test de integración `backend/tests/integration/test_qr_upload.py` que sube un PNG real al bucket definido por `QR_BUCKET` y verifica que la URL sea accesible. El test está marcado `@pytest.mark.integration` y se salta si faltan variables de entorno (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`/`SUPABASE_KEY`, `QR_BUCKET`).
+
+Nota: este test deja el archivo en el bucket por petición del usuario; asegúrate de revisar el bucket y limpiar manualmente si es necesario.
+
+## Memory: Fix — `test_create_new_tenant_schema` (2026-01-18)
+
+- **Resumen:** Se corrigió una ambigüedad en el test de integración `backend/tests/test_tenancy.py` que provocaba una aserción falsa sobre la procedencia de una foreign key. El cambio desambigua el JOIN entre `information_schema.table_constraints` y `information_schema.constraint_column_usage` añadiendo la condición `ccu.constraint_schema = tc.constraint_schema`.
+- **Archivo modificado:** `backend/tests/test_tenancy.py` (parche aplicado 2026-01-18).
+- **Motivo:** Los nombres de constraints no son únicos globalmente; la consulta previa podía emparejar la constraint del `tenant_template` en lugar de la creada en el nuevo schema, devolviendo `tenant_template` como resultado de la verificación.
+- **Resultado:** Tests de `backend/tests/` ejecutados localmente y verdes en el entorno de desarrollo. Se marcó `PBI-0008` como completado y se documentó la resolución en la PBI y en `docs/tests.md`.
+
+-
+## Memory: TenantMiddleware (2026-01-18)
+
+- **Archivos:** `backend/app/core/middleware/tenant.py`, `backend/main.py`, `backend/tests/test_tenant_middleware.py`.
+- **Comportamiento:** `TenantMiddleware` resuelve `tenant_schema` por `TENANT_HOST_MAP_JSON` (Host) o `TENANT_HEADER` (por defecto `X-Tenant-Id`), setea `request.state.tenant_schema` y `request.state.tenant_id`, y valida estado en `public.tenants` cuando hay master DB (403 si `suspended`, 404 si no existe). Si no hay mapa ni header configurado, no impone tenant.
+- **Orden de middlewares:** registrado después de CORS y TrustedHost.
+- **Tests:** unit tests para resolución por Host/header, 404 cuando no existe, y bypass cuando no hay mapa.
+
+## Memory: Tests `get_db` search_path (2026-01-18)
+
+- **Archivos:** `backend/tests/unit/test_search_path.py`.
+- **Comportamiento verificado:** cuando `request.state.tenant_schema` está presente, `get_db()` ejecuta `SELECT set_config('search_path', :sp, true)` con `tenant_schema,public` y commitea; cuando no hay tenant, no ejecuta `set_config`.
+- **Ajuste:** se corrigió el helper de request para no reasignar `request.state` (atributo sin setter) y se añadieron anotaciones de tipo.
+
+## Memory: Workspace Debug & Test Configuration (2026-01-18)
+
+- **Files updated (workspace):** `/.vscode/launch.json`, `/.vscode/test_launch.json`.
+- **What changed:** Added VS Code `launch.json` configurations using `type: "python"` for Uvicorn (`backend.main:app`) and pytest runs; ensured `cwd`, `envFile` (`.env.docker`) and `PYTHONPATH` are set. Enabled `subProcess: true` for pytest debug configs to allow child-process debugging.
+- **Why:** Prevent import errors during pytest collection (env vars present), simplify debugging (consistent `PYTHONPATH`/cwd), and ensure integration tests run with project DB DSN from `.env.docker`.
+- **User preference (terminal):** User prefers PowerShell as integrated terminal globally. Provided steps to set PowerShell in User Settings (instructions delivered); workspace-level `.vscode/settings.json` was proposed but user asked for global change — user must apply in global User Settings.
+- **Caveats / Next steps:** Confirm that your test extension recognizes `test_launch.json` format (some test runners use their own config). If your Test Explorer/extension ignores `test_launch.json`, run pytest via the `launch.json` entries or configure the extension accordingly. Consider adding `automationProfile` or user-level terminal settings to fully enforce PowerShell for tasks/automation.
+
+Acción: al cerrar PBIs, añadir aquí la referencia al PR y resumen de verificación.
+
+## Skill: Supabase Skill (2026-01-18)
+
+- **Propósito:** Documenta flujos operativos y guardrails para trabajar con Supabase desde este repositorio (CLI y acciones programáticas). Incluye `supabase link`, `db pull`, creación de migraciones, `db push`, y comprobaciones JWKS.
+- **Ubicación de la guía operativa:** `.github/skills/supabase-skill/SKILL.md` — contiene comandos, pasos de provisión (RPC `public.create_store_tenant(...)`), notas de compatibilidad PostgreSQL y recomendaciones de seguridad (no commitear `service_role` key).
+- **Nota:** Usar CI/secret manager para aplicar migraciones remotas; para inspección local preferir `supabase db pull` y revisar diffs antes de `db push`.
+
+Acción: revisar la `SKILL.md` y adaptar comandos si tu flujo de deploy usa otra carpeta de migraciones.
+
+
+
+
+
+

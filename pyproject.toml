@@ -1,0 +1,67 @@
+[project]
+name = "SETOI"
+version = "0.1.0"
+description = "SETOI is an integrated multi-tenant system. Start with an inventory system for gastrobars"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "alembic>=1.11",
+    "bandit>=1.9.2",
+    "bcrypt>=4.0",
+    "black>=25.12.0",
+    "cachetools>=5.3.0",
+    "cloud-sql-python-connector[pg8000]>=1.18.0",
+    "deptry>=0.24.0",
+    "detect-secrets>=1.5.0",
+    "fastapi[standard]>=0.95",
+    "gunicorn>=20.1",
+    "identify==2.6.15",
+    "nodeenv==1.10.0",
+    "passlib[bcrypt]>=1.7",
+    "pg8000>=1.29.6",
+    "pillow>=10.0",
+    "pre-commit==4.5.1",
+    "psycopg2-binary>=2.9",
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.12,<3.0",
+    "pydantic-settings>=1.0.0",
+    "pyjwt[crypto]>=2.0",
+    "pytest>=7.0",
+    "python-dotenv>=1.0",
+    "python-jose[cryptography]>=3.3.0",
+    "qrcode>=7.3",
+    "requests>=2.28",
+    "sqlalchemy>=2.0",
+    "supabase>=1.0",
+    "uv>=0.9.24",
+    "uvicorn[standard]>=0.22",
+    "virtualenv==20.35.4",
+    "vulture>=2.14",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+]
+
+[tool.mypy]
+python_version = "3.13"
+mypy_path = "backend"
+show_error_codes = true
+explicit_package_bases = true
+
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", "env", "venv"]
+tests = ["B201", "B301"]
+skips = ["B101", "B601"]
+# B101 ignora asserts (usalos con cuidado en prod, pero bandit es muy ruidoso)
+# Si quieres ser estricto, quita "B101" de skips y arregla los asserts en tu app/
+
+[tool.vulture]
+exclude = [".venv", "venv", "tests", "docs"]
+ignore_decorators = ["@app.get", "@app.post", "@app.put", "@app.delete", "@app.patch", "@router.*"]
+ignore_names = ["manage.py"]
+min_confidence = 80
+paths = ["backend", "manage.py"]
+sort_by_size = true

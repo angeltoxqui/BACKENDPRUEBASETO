@@ -1,1 +1,53 @@
+.idea
+.ipynb_checkpoints
+.mypy_cache
+.vscode
+__pycache__
+.pytest_cache
+htmlcov
+dist
+site
+.coverage*
+coverage.xml
+.netlify
+test.db
+log.txt
+Pipfile.lock
+env3.*
+env
+.env
+.env.*
+.venv/
+__pycache__/
+*.pyc
+docs_build
+site_build
+venv
+docs.zip
+archive.zip
+*.cache*
+*secrets*
+
+
+# vim temporary files
+*~
+.*.sw?
+.cache
+
+# macOS
+.DS_Store
+
+# Ignore while the setup still depends on requirements.txt files
+uv.lock
+
+.codspeed
+
 backend-setoi.code-workspace
+/docs
+endpoints_doc.json
+credentials/
+WARP.md
+*.db
+
+# OpenMemory - IDE/Assistant specific rules
+.github\instructions\openmemory.instructions.md

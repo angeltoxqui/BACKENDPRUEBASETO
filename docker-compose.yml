@@ -1,0 +1,27 @@
+services:
+  db_local:
+    image: postgres:15
+    env_file:
+      - .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-app_db}
+      # The DB superuser password is provided via POSTGRES_PASSWORD (from .env).
+      # To use Docker Secrets instead, set POSTGRES_PASSWORD_FILE in the container
+      # and remove POSTGRES_PASSWORD to avoid the exclusive-variable error.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    ports:
+      # Map the host port you're using (7431) to the Postgres container port 5432.
+      # Change the left side if you prefer a different host port (e.g. "5433:5432").
+      - "7431:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/tests/db_init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+# declarar volumen pgdata para usarse
+volumes:
+  pgdata:
