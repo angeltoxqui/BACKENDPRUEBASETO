@@ -1,7 +1,7 @@
 ---
 ID: PBI-0007
 Title: Configurar Alembic para migraciones por schema
-Status: Proposed
+Status: Done
 Priority: P1
 Owner: TBD
 Estimate: 3d
@@ -13,6 +13,11 @@ Tags: migrations, alembic, db
 
 - Completed: 2026-01-18
 - Summary: While working on router refactor and test stabilization the team corrected test-collection and router export issues; during the session the changes required by PBI-0007 (documentation and scripts to apply migrations per schema) were finalized and validated in the local environment. Tests and linter were verified green in the developer environment and openmemory updated with the full account of actions.
+
+Actions applied in repo:
+- `backend/alembic/env.py` updated to support `-x tenant=` and per-schema migrations.
+- `backend/scripts/apply_migrations_per_schema.py` added to run Alembic per-tenant and register results in `public.schema_migration_history`.
+- `openmemory.md` updated with a summary of the changes and usage notes.
 
 
 ## Descripción

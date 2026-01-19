@@ -58,11 +58,38 @@
 	- Todos los tests unitarios e integración (según entorno del desarrollador) pasaron tras las correcciones.
 	- Ruff: advertencias `F401` por los shims resueltas mediante `__all__` y otras advertencias corregidas durante la sesión.
 
+## OpenMemory — Nuevos PBIs creados (2026-01-18)
+
+- Se creó el epic `PBI-0009` (Preparar despliegue a producción) y PBIs hijos para las tareas solicitadas:
+	- `PBI-0010` — Preparar para subir a producción (artefactos, CI/CD, secrets).
+	- `PBI-0011` — Verificar DB Supabase y Cloud SQL construidas correctamente.
+	- `PBI-0012` — Crear instructivo de acceso a endpoints para el frontend.
+	- `PBI-0013` — Verificar DB y APIs con Supabase CLI y exportar OpenAPI.
+	- `PBI-0014` — Verificar con gcloud CLI y organizar DB para producción.
+	- `PBI-0015` — Incluir skills para el manejo de Cloud SQL (docs/skills).
+	- `PBI-0016` — Buscar un MCP para ayuda con Cloud SQL.
+
+Estas PBIs están en `.github/plans/tasks/` y referenciadas en `PRD` para la próxima sesión.
+
+## Next Steps (para la próxima sesión)
+
+1. Ejecutar `backend/scripts/apply_migrations_per_schema.py` contra staging/MASTER_DB para validar flujo completo.
+2. Usar `supabase` CLI para exportar OpenAPI y comparar con `endpoints_doc.json`.
+3. Ejecutar checklist de `PBI-0011` y `PBI-0014` en entornos controlados (staging).
+4. Preparar `docs/endpoints_frontend.md` como entregable para frontend (PBI-0012).
+
+
 - **Notas de cierre:**
 	- Esta entrada documenta el cierre del PBI-0007 (ver archivo `.github/plans/tasks/PBI-0007-alembic-schema-migrations.md`). Para trazabilidad, el PR que contiene estos cambios debe incluir esta referencia y la lista de archivos modificados.
 
 - **Documentación adicional creada:**
 	- `docs/routers_shims.md`: explica el propósito de los paquetes shim (`products`, `orders`, `inventory`, `cashier`), buenas prácticas (`__all__ = ["router"]`) y el flujo recomendado para su eliminación.
+
+## Recent Actions — 2026-01-18 (Alembic per-schema migrations)
+
+- **Alembic env actualizado:** `backend/alembic/env.py` acepta `-x tenant=<schema>` o `ALEMBIC_TENANT_SCHEMA` para ejecutar migraciones por schema. Para Postgres se aplica `SET search_path` y `default_schema_name`, y se usa `version_table_schema` por tenant.
+- **Script añadido:** `backend/scripts/apply_migrations_per_schema.py` aplica `alembic upgrade head` a `public` y luego a cada `public.tenants.schema_name`, registrando el `revision` en `public.schema_migration_history`.
+- **Uso recomendado:** ejecutar el script con variables `MASTER_DATABASE_URL` o `DATABASE_URL` configuradas; no imprime secretos en stdout.
 
 
 
@@ -398,6 +425,18 @@
 		- **Flujo de trabajo recomendado:**
 			1. Ejecutar búsquedas contextuales (memoria + repo) antes de cualquier cambio.
 			2. Proponer el cambio y esperar OK del desarrollador si es disruptivo.
+
+		## Memory: Recordatorio — Actualizar script de inicialización Cloud SQL
+
+		- **Tipo:** user_preference (project-specific)
+		- **Título:** Recordarme actualizar script de inicialización de Cloud SQL
+		- **Contenido:** El usuario pidió que se le recuerde mañana actualizar el script de inicialización de la instancia Cloud SQL porque puede contener errores (p. ej. parámetros incompatibles con la versión de Postgres). Recordarlo antes de comenzar cada sesión de trabajo hasta que el usuario marque esta tarea como completada.
+		- **Acción requerida:** Antes del próximo inicio de sesión, mostrar este recordatorio. Mantener hasta que el usuario confirme "completado".
+		- **Fecha añadida:** 2026-01-18
+		- **Fecha recordatorio:** 2026-01-19
+		- **Project:** RootWaveAgency/backend-setoi
+
+		> Nota: Esta entrada se agregó por solicitud del usuario. No incluye secretos ni datos sensibles.
 			3. Aplicar parche(s) con `apply_patch` y ejecutar pruebas locales relevantes.
 			4. Si pasa, actualizar `openmemory.md`, `docs/*` y PBIs relacionados; marcar pasos en `manage_todo_list`.
 			5. Si falla, recolectar logs/errores y proponer corrección (no asumir soluciones).

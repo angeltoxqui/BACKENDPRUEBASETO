@@ -33,12 +33,14 @@ Descripción corta del objetivo del PBI.
 - [ ] Documentación actualizada (`.github/plans/tasks`)
 
 ## Notas/Tareas
-- Paso 1: ...
-- Paso 2: ...
 
 Ejemplo de uso en título: `PBI-0001 | Verificar database | Agreed |` — esto puede usarse en tablas de seguimiento o en issues.
-
 Recomendación: usar este repositorio de Markdown como fuente de verdad para priorizar y pasar luego a Issues/Boards si se requiere trazabilidad CI/CD.
+
+## Notas recientes
+
+- `PBI-0007` (Configurar Alembic para migraciones por schema) fue marcado como **Done** y los cambios aplicados al repositorio (`backend/alembic/env.py`, `backend/scripts/apply_migrations_per_schema.py`, `openmemory.md`).
+
 
 ## Obligaciones al crear una PBI
 

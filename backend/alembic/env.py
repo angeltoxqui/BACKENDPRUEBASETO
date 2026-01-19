@@ -1,9 +1,10 @@
 import os
+import re
 import sys
 from logging.config import fileConfig
 
 from alembic import context  # type: ignore[attr-defined]
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, text
 
 # make app importable
 project_root = os.path.dirname(os.path.dirname(__file__))
@@ -40,13 +41,42 @@ db_url = (
 config.set_main_option("sqlalchemy.url", db_url)
 
 
+_TENANT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _get_tenant_schema() -> str | None:
+    args = context.get_x_argument(as_dictionary=True)
+    tenant = args.get("tenant") if args else None
+    if not tenant:
+        tenant = os.getenv("ALEMBIC_TENANT_SCHEMA")
+    if not tenant:
+        return None
+    tenant = tenant.strip()
+    if not tenant:
+        return None
+    if not _TENANT_RE.match(tenant):
+        raise ValueError(
+            "Invalid tenant schema name. " "Use alphanumeric + underscore only."
+        )
+    return tenant
+
+
+def _set_search_path(connection, tenant_schema: str) -> None:
+    connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{tenant_schema}"'))
+    connection.execute(text(f'SET search_path TO "{tenant_schema}",public'))
+    connection.commit()
+    connection.dialect.default_schema_name = tenant_schema
+
+
 def run_migrations_offline():
     url = config.get_main_option("sqlalchemy.url")
+    tenant_schema = _get_tenant_schema()
     context.configure(
         url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        version_table_schema=tenant_schema,
     )
 
     with context.begin_transaction():
@@ -60,8 +90,17 @@ def run_migrations_online():
         poolclass=pool.NullPool,
     )
 
+    tenant_schema = _get_tenant_schema()
+
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        if tenant_schema and connection.dialect.name == "postgresql":
+            _set_search_path(connection, tenant_schema)
+
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            version_table_schema=tenant_schema,
+        )
 
         with context.begin_transaction():
             context.run_migrations()
