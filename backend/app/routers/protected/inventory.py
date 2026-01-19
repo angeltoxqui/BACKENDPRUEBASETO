@@ -1,3 +1,8 @@
+"""Routers protegidos: Inventory.
+
+Incluye endpoints de insumos y productos bajo `/api/v1/inventory`.
+"""
+
 from app.database import get_db
 from app.models.inventory import Insumo, Producto, Receta, RecetaInsumo
 from app.schemas.inventory import (
@@ -10,7 +15,12 @@ from app.schemas.inventory import (
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-router = APIRouter()
+router = APIRouter(tags=["inventory"])
+
+
+@router.get("/")
+def inventory_root():
+    return {"ok": True}
 
 
 @router.get("/insumos/", response_model=list[InsumoResp])
@@ -32,7 +42,7 @@ def crear_insumo(i: InsumoCreate, db: Session = Depends(get_db)):
 # --- PRODUCTOS ---
 @router.post("/productos/", response_model=ProductoResp)
 def crear_producto(p: ProductoCreate, db: Session = Depends(get_db)):
-    nuevo = Producto(nombre=p.nombre, precio=p.precio, nota=p.nota)
+    nuevo = Producto(nombre=p.nombre, precio=p.precio, nota=p.notas)
     db.add(nuevo)
     db.commit()
     db.refresh(nuevo)

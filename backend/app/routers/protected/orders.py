@@ -1,3 +1,8 @@
+"""Routers protegidos: Orders.
+
+Incluye endpoints de órdenes bajo `/api/v1/orders`.
+"""
+
 from decimal import Decimal
 
 from app.database import get_db
@@ -7,7 +12,12 @@ from app.schemas.inventory import AgregarProductoReq
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-router = APIRouter()
+router = APIRouter(tags=["orders"])
+
+
+@router.get("/")
+def orders_root():
+    return {"ok": True}
 
 
 @router.post("/ordenes/abrir/{mesa_id}")

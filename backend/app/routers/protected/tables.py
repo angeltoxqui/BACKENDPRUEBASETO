@@ -1,12 +1,15 @@
+"""Routers protegidos: Tables.
+
+Incluye endpoints de mesas bajo `/api/v1/tables`.
+"""
+
 from app.database import get_db
-from app.models.tables import Mesa
-from app.models.tables import Orden
+from app.models.tables import Mesa, Orden
 from app.schemas.tables import MesaCreate
-from fastapi import APIRouter
-from fastapi import Depends
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-router = APIRouter()
+router = APIRouter(tags=["tables"])
 
 
 @router.post("/")

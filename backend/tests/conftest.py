@@ -149,6 +149,27 @@ def client(_backend_on_path, db_engine, master_db_engine):
 
 
 @pytest.fixture()
+def authed_client(client):
+    """TestClient autenticado para rutas bajo `protected_router`.
+
+    Overridea `get_current_user` para evitar depender de JWKS/JWT reales.
+    """
+
+    from app.core.security.deps import get_current_user
+    from main import app
+
+    def override_get_current_user():
+        return {"sub": "test-user", "email": "test@example.com"}
+
+    app.dependency_overrides[get_current_user] = override_get_current_user
+    try:
+        yield client
+    finally:
+        # Limpieza explícita por claridad; `client` limpiará overrides al final.
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.fixture()
 def superadmin_token(client):
     """Get a valid superadmin JWT token for authenticated requests."""
     resp = client.post(

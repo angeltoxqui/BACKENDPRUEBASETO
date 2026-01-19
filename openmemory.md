@@ -13,6 +13,58 @@
 - **Tests path:** Integration and unit tests live under `backend/tests/` — VS Code and pytest must point to `backend/tests/` (the top-level `tests/` path is not present in this repo).
 - **Note:** When running tests inside Docker, run pytest from within the container or use the compose service that exposes the test DB; when running locally, ensure `.env.docker` / `DOCKER_TEST_MASTER_DATABASE_URL` are set so tests find the DB.
 
+## Recent Actions — 2026-01-18 (Refactor routers core + auth en protected)
+
+- **Routers core (nuevo):** se crearon routers por dominio en `backend/app/routers/<module>/__init__.py`:
+	- `inventory`, `orders`, `tables` (con endpoints funcionales)
+	- `products`, `cashier`, `reports` (skeletons para continuar el refactor)
+
+- **Auth centralizada:** `backend/app/routers/protected/__init__.py` aplica autenticación a nivel de router con `dependencies=[Depends(get_current_user)]`. Esto asegura que todo lo que cuelga bajo `/api/v1/*` protegido exija auth de forma consistente.
+
+- **Compatibilidad:** `backend/app/routers/protected/{inventory,orders,tables}.py` quedaron como shims que re-exportan `router` desde `app.routers.{inventory,orders,tables}` para no romper imports existentes.
+
+- **Testing (suite verde):**
+	- Se añadió el fixture `authed_client` en `backend/tests/conftest.py` overrideando `get_current_user` para permitir tests de lógica/CRUD sin depender de JWT/JWKS reales.
+	- Tests existentes que apuntan a `/api/v1/inventory/*`, `/api/v1/tables/*`, `/api/v1/orders/*` fueron migrados a `authed_client`.
+	- Smoke test nuevo: `backend/tests/unit/test_protected_auth_smoke.py` valida “sin auth → 401/403” y “con override → 200”.
+
+- **Estado:** tests pasan localmente tras el refactor.
+
+## Registro: cierre PBI-0007 y correcciones (2026-01-18)
+
+- **Objetivo alcanzado:** preparar y documentar cambios necesarios para estabilidad de la suite de tests y la estructura de routers; marcar PBI-0007 como completado en `.github/plans/tasks/`.
+
+- **Errores detectados durante la sesión:**
+	- Ruff: múltiples advertencias `F401` (unused-import) en `__init__.py` shims de routers (`backend/app/routers/*/__init__.py`).
+	- Archivos shim corruptos: algunos `__init__.py` tenían código incompleto o malformado que provocaba falta de endpoints (p. ej. `orders` y `tables`).
+	- Import-time Settings validation: instanciaciones de `Settings` en módulos causaban `pydantic.ValidationError` en fase de colección de pytest.
+
+- **Cómo se solucionó:**
+	- Se restauró la lógica de handlers en archivos concretos bajo `backend/app/routers/protected/` (por dominio: `inventory`, `orders`, `tables`, `products`) y los antiguos paquetes de dominio quedaron como *shims* que solo re-exportan `router`.
+	- Para silenciar `ruff F401` en los shims se añadió explicitamente `__all__ = ["router"]` en `backend/app/routers/*/__init__.py` indicando la exportación prevista.
+	- Se añadió el fixture de tests `authed_client` en `backend/tests/conftest.py` para permitir ejecutar la lógica protegida sin dependencia real de JWKS/JWT en unit tests.
+	- Se movió la inicialización de `Settings` a carga perezosa (dentro de funciones/dependencias) evitando así validaciones en import-time; parches aplicados en módulos que instanciaban settings en nivel de módulo.
+
+- **Archivos clave modificados (resumen):**
+	- `backend/app/routers/protected/inventory.py` (nuevo/recuperado)
+	- `backend/app/routers/protected/orders.py` (nuevo/recuperado)
+	- `backend/app/routers/protected/tables.py` (nuevo/recuperado)
+	- `backend/app/routers/protected/products.py` (nuevo)
+	- `backend/app/routers/*/__init__.py` (shims: añadido `__all__ = ["router"]`)
+	- `backend/tests/conftest.py` (fixture `authed_client`)
+	- Varias entradas de `openmemory.md`, PBI y docs actualizadas.
+
+- **Resultado verificado:**
+	- Todos los tests unitarios e integración (según entorno del desarrollador) pasaron tras las correcciones.
+	- Ruff: advertencias `F401` por los shims resueltas mediante `__all__` y otras advertencias corregidas durante la sesión.
+
+- **Notas de cierre:**
+	- Esta entrada documenta el cierre del PBI-0007 (ver archivo `.github/plans/tasks/PBI-0007-alembic-schema-migrations.md`). Para trazabilidad, el PR que contiene estos cambios debe incluir esta referencia y la lista de archivos modificados.
+
+- **Documentación adicional creada:**
+	- `docs/routers_shims.md`: explica el propósito de los paquetes shim (`products`, `orders`, `inventory`, `cashier`), buenas prácticas (`__all__ = ["router"]`) y el flujo recomendado para su eliminación.
+
+
 
 ## Arquitectura (alto nivel)
 - **Entry point**: `backend/main.py` crea la app FastAPI, registra middleware y monta routers bajo `/api/v1`.
