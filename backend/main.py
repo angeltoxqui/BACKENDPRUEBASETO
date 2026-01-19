@@ -39,57 +39,6 @@ async def lifespan(app: FastAPI):
         if master_engine is not None:
             Base.metadata.create_all(bind=master_engine)
     # Load settings at runtime to avoid import-time validation side-effects.
-    from app.core.config import get_settings as _get_settings_runtime
-
-    settings = _get_settings_runtime()
-
-    # Configure CORS and TrustedHost middlewares using runtime settings.
-    def _to_list_local(value):
-        if not value:
-            return []
-        if isinstance(value, str):
-            s = value.strip()
-            if s.startswith("[") or s.startswith("{"):
-                try:
-                    parsed = json.loads(s)
-                    if isinstance(parsed, list):
-                        return [str(p).strip() for p in parsed if p is not None]
-                    if isinstance(parsed, dict):
-                        return [
-                            str(v).strip() for v in parsed.values() if v is not None
-                        ]
-                except Exception:
-                    pass
-            return [p.strip() for p in value.split(",") if p.strip()]
-        return list(value)
-
-    cors_origins = _to_list_local(getattr(settings, "CORS_ORIGINS", [])) or [
-        "http://localhost:3000"
-    ]
-
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=cors_origins,
-        allow_credentials=bool(getattr(settings, "CORS_ALLOW_CREDENTIALS", True)),
-        allow_methods=getattr(
-            settings,
-            "CORS_ALLOW_METHODS",
-            ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        ),
-        allow_headers=getattr(settings, "CORS_ALLOW_HEADERS", ["*"]),
-    )
-
-    allowed_hosts = _to_list_local(getattr(settings, "ALLOWED_HOSTS", [])) or [
-        "localhost",
-        "127.0.0.1",
-    ]
-    if "testserver" not in allowed_hosts:
-        allowed_hosts.append("testserver")
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
-
-    # Register TenantMiddleware and routers at runtime to avoid importing
-    # router modules (which may call get_settings()) during static checks.
-    app.add_middleware(TenantMiddleware)
 
     # Import and include routers now that settings are loaded.
     from app.routers import api_router
@@ -144,13 +93,43 @@ def _to_list(value):
     return list(value)
 
 
+# Configure basic middleware at import time using raw environment values
+# to avoid instantiating the pydantic `Settings` model during import.
+cors_origins = _to_list(os.environ.get("CORS_ORIGINS") or "") or [
+    "http://localhost:3000"
+]
+
 app = FastAPI(
     title="GastroPOS Pro API - RootWave",
     version="1.0.0",
     lifespan=lifespan,
 )
 
-# routers and middlewares are configured at startup in `lifespan`
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=bool(
+        os.environ.get("CORS_ALLOW_CREDENTIALS", "1") in {"1", "true", "True"}
+    ),
+    allow_methods=(
+        os.environ.get("CORS_ALLOW_METHODS") or "GET,POST,PUT,DELETE,OPTIONS"
+    ).split(","),
+    allow_headers=(os.environ.get("CORS_ALLOW_HEADERS") or "*").split(","),
+)
+
+allowed_hosts = _to_list(os.environ.get("ALLOWED_HOSTS") or "") or [
+    "localhost",
+    "127.0.0.1",
+]
+if "testserver" not in allowed_hosts:
+    allowed_hosts.append("testserver")
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+
+# Add TenantMiddleware (constructor is now lazy and won't call get_settings at import)
+app.add_middleware(TenantMiddleware)
+
+
+# routers are configured at startup in `lifespan`
 
 
 @app.get("/health")

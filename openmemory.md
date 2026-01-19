@@ -172,6 +172,21 @@
 	 - **Arreglar carga de `Settings` en tests**: Parcialmente mitigado (18 Ene 2026).
 		 - `manage.py:cmd_check_imports` fue parcheado para evitar instanciar `Settings` durante la comprobación de entorno; ahora valida las variables críticas leyendo `os.environ` tras cargar `.env` si existe.
 		 - Recomendación: aplicar refactor progresivo para mover llamadas a `get_settings()` fuera de nivel módulo en `backend/main.py` y routers para evitar validaciones en import-time.
+
+	### Actualización (18 Ene 2026) — Refactor y verificación
+
+	- Se aplicó un parche en `manage.py:cmd_check_imports` para evitar instanciar `Settings` durante checks estáticos; el comando ahora carga `.env` y valida variables desde `os.environ`.
+	- Se refactorizó `backend/main.py` y la inicialización global: los middlewares CORS/TrustedHost/TenantMiddleware se configuran sin instanciar `Settings` y `TenantMiddleware` fue adaptado para cargar `get_settings()` perezosamente.
+	- El router `superadmin` fue actualizado para llamar `get_settings()` en tiempo de ejecución dentro de las funciones que lo necesitan en lugar de en el nivel de módulo.
+	- Resultado: la suite de tests se ejecutó sin errores después de los cambios.
+
+	Lecciones y precauciones
+
+	- Evitar instanciación de `Settings` en import-time (previene `ValidationError` durante pytest collection y checks estáticos).
+	- No agregar middlewares tras el arranque de la app: Starlette/FastAPI lanzan `RuntimeError` si se añaden middlewares después de iniciar la app; probar en `TestClient` tras cambios en `main.py`.
+	- Para cambios que toquen inicialización global, usar fixtures que inyecten variables de entorno mínimas (`conftest.py`) o utilizar `SETTINGS_ENV_FILE` para pruebas.
+
+	Si se desea, puedo crear un checklist minimal en `.github/plans/tasks/` con estas precauciones y pasos de verificación para PRs que afecten `main.py` o `Settings`.
 	- **TenantMiddleware**: completado (implementado y registrado en `backend/main.py`).
 	- **Verificar `get_db()` aplica `search_path`**: completado (unit test `backend/tests/unit/test_search_path.py`).
 	- **Implementar `JWKSManager` y dependencias de auth**: pendiente (planificado como siguiente paso prioritario).
