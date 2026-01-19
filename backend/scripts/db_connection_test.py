@@ -89,7 +89,11 @@ def _is_placeholder(value: str | None) -> bool:
     )
 
 
-def test_connect_dsn(dsn: str, timeout_s: int = 5) -> bool:
+def connect_dsn(dsn: str, timeout_s: int = 5) -> bool:
+    """Intento de conexión a DSN; devuelve True si la conexión funciona.
+
+    Renombrada a `connect_dsn` para evitar que pytest la recoja como test
+    (fixture 'dsn' ausente)."""
     dsn = _normalize_url(dsn)
     pretty = _redact_dsn(dsn)
 
@@ -222,7 +226,7 @@ def main() -> int:
         ok = False
     else:
         assert database_url is not None
-        ok = test_connect_dsn(database_url) and ok
+        ok = connect_dsn(database_url) and ok
 
     # Ya no se valida MASTER_DATABASE_URL en este script.
 

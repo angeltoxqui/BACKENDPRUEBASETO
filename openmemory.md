@@ -439,6 +439,35 @@ setx QR_BUCKET "tenant-qrs"
 pytest -q backend/tests/integration/test_qr_upload.py -k test_qr_upload_to_bucket_and_get_url
 ```
 
+## Fix registrado — `db_connection_test.py` (conexión DSN) — 2026-01-18
+
+- **Archivo afectado:** `backend/scripts/db_connection_test.py`
+- **Síntoma:** al ejecutar pytest se producía el error `fixture 'dsn' not found` apuntando a la función `test_connect_dsn(dsn: str, ...)`.
+- **Origen:** pytest recopila automáticamente funciones cuyo nombre empieza por `test_` como casos de prueba y trata sus argumentos como fixtures. La función estaba diseñada como helper de utilidad para probar conexión a una URL DSN, no como test de pytest, por lo que el parámetro `dsn` no correspondía a ningún fixture definido en la suite.
+- **Diagnóstico:** ejecutar pytest sobre el script mostró claramente que pytest intentaba ejecutar `test_connect_dsn` como test y buscaba la fixture `dsn` en el entorno; la ausencia de `dsn` producía el error.
+- **Solución aplicada:** se renombró `test_connect_dsn` a `connect_dsn` y se añadió una breve docstring explicativa; además se actualizó la llamada en `main()` para usar `connect_dsn(database_url)`. Esto evita que pytest la recoja como test y preserva la funcionalidad del script.
+- **Resultado:** el error de fixture desaparece; el script puede ejecutarse desde CLI (`python backend/scripts/db_connection_test.py`) sin interferir con la ejecución de pytest en la suite.
+- **Recomendación:** evitar prefijos `test_` en funciones utilitarias o scripts dentro del árbol de código que también es recogido por pytest; si se desea mantenerlos, marcarlos con `if __name__ == '__main__'` o moverlos fuera del path de tests.
+
+
+## Fix registrado — Test unitario `test_upload_accepts_bytesio` (2026-01-18)
+
+- **Síntoma:** el test unitario `backend/tests/unit/test_qr_upload_bytesio.py::test_upload_accepts_bytesio` fallaba porque `bucket.upload_called` permanecía `False` tras invocar `upload_qr_to_storage(...)`.
+- **Causa raíz:** cambios en la función `upload_qr_to_storage()` dejaron dos problemas:
+	- la variable `data` (normalizada a bytes) fue asignada pero no usada en intentos de subida, provocando advertencia ruff `F841`.
+	- distintas versiones del cliente Supabase/storage aceptan firmas diferentes para `upload()`; el test usa un `_FakeBucket.upload(self, path, file, options)` que no coincidía con la firma probada originalmente.
+- **Diagnóstico:** se reprodujo el fallo ejecutando el test y observando que `upload()` del `FakeBucket` no se llamó. Inspección del test mostró que `FakeBucket.upload` requiere tres parámetros (`path, file, options`). Se confirmó también la advertencia de linter `F841` sobre `data`.
+- **Solución aplicada:**
+	1. Normalizar `png_bytes` a `data` (bytes) y utilizar `data` en los intentos de subida para eliminar `F841`.
+	2. Intentar varias firmas comunes de `upload()` antes de rendirse:
+		 - `upload(path, data)`
+		 - `upload(path, data, {})`  (maneja el caso del test `options`)
+		 - fallback a `client.storage.upload(bucket, path, data)` si está disponible
+	3. Mantener la resolución de URL (public/signed) y los fallbacks existentes.
+- **Resultado:** el test unitario pasa; la advertencia ruff `F841` queda resuelta. La implementación ahora es robusta ante variantes de la API del cliente Supabase.
+- **Recomendación:** añadir un test unitario adicional que cubra firmas alternativas de `upload()` y crear un test que haga mock del cliente para evitar dependencia de credenciales en CI.
+
+
 - **Siguientes pasos recomendados:**
 	- Añadir tests unitarios que hagan mock del cliente Supabase para cubrir `upload_qr_to_storage()` sin requerir credenciales.
 	- Añadir un README de pruebas de integración con los pasos mínimos para ejecutar los tests que tocan Supabase (env vars, permisos del bucket, limpieza manual).
