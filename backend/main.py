@@ -10,19 +10,16 @@ from contextlib import asynccontextmanager
 import json
 import os
 
-from app.core.config import get_settings
 from app.core.middleware.tenant import TenantMiddleware
 from app.database import _get_master_engine
 from app.models.base import Base
 from app.models.superadmin import SuperAdmin  # noqa: F401
 from app.models.tenant import Tenant  # noqa: F401
-from app.routers import api_router
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 import logging
-
-settings = get_settings()
 
 
 @asynccontextmanager
@@ -41,6 +38,63 @@ async def lifespan(app: FastAPI):
         master_engine = _get_master_engine()
         if master_engine is not None:
             Base.metadata.create_all(bind=master_engine)
+    # Load settings at runtime to avoid import-time validation side-effects.
+    from app.core.config import get_settings as _get_settings_runtime
+
+    settings = _get_settings_runtime()
+
+    # Configure CORS and TrustedHost middlewares using runtime settings.
+    def _to_list_local(value):
+        if not value:
+            return []
+        if isinstance(value, str):
+            s = value.strip()
+            if s.startswith("[") or s.startswith("{"):
+                try:
+                    parsed = json.loads(s)
+                    if isinstance(parsed, list):
+                        return [str(p).strip() for p in parsed if p is not None]
+                    if isinstance(parsed, dict):
+                        return [
+                            str(v).strip() for v in parsed.values() if v is not None
+                        ]
+                except Exception:
+                    pass
+            return [p.strip() for p in value.split(",") if p.strip()]
+        return list(value)
+
+    cors_origins = _to_list_local(getattr(settings, "CORS_ORIGINS", [])) or [
+        "http://localhost:3000"
+    ]
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials=bool(getattr(settings, "CORS_ALLOW_CREDENTIALS", True)),
+        allow_methods=getattr(
+            settings,
+            "CORS_ALLOW_METHODS",
+            ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        ),
+        allow_headers=getattr(settings, "CORS_ALLOW_HEADERS", ["*"]),
+    )
+
+    allowed_hosts = _to_list_local(getattr(settings, "ALLOWED_HOSTS", [])) or [
+        "localhost",
+        "127.0.0.1",
+    ]
+    if "testserver" not in allowed_hosts:
+        allowed_hosts.append("testserver")
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+
+    # Register TenantMiddleware and routers at runtime to avoid importing
+    # router modules (which may call get_settings()) during static checks.
+    app.add_middleware(TenantMiddleware)
+
+    # Import and include routers now that settings are loaded.
+    from app.routers import api_router
+
+    app.include_router(api_router)
     # Configure JWKSManager at startup if SUPABASE_JWKS_URL is present
     try:
         from app.core.config import get_settings as _get_settings_runtime
@@ -90,38 +144,13 @@ def _to_list(value):
     return list(value)
 
 
-cors_origins = _to_list(settings.CORS_ORIGINS) or ["http://localhost:3000"]
-
 app = FastAPI(
     title="GastroPOS Pro API - RootWave",
     version="1.0.0",
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=cors_origins,
-    allow_credentials=bool(getattr(settings, "CORS_ALLOW_CREDENTIALS", True)),
-    allow_methods=getattr(
-        settings,
-        "CORS_ALLOW_METHODS",
-        ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    ),
-    allow_headers=getattr(settings, "CORS_ALLOW_HEADERS", ["*"]),
-)
-
-allowed_hosts = _to_list(getattr(settings, "ALLOWED_HOSTS", [])) or [
-    "localhost",
-    "127.0.0.1",
-]
-# Permitir el host que TestClient usa por defecto para evitar 400 en tests
-if "testserver" not in allowed_hosts:
-    allowed_hosts.append("testserver")
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
-
-app.add_middleware(TenantMiddleware)
-
-app.include_router(api_router)
+# routers and middlewares are configured at startup in `lifespan`
 
 
 @app.get("/health")

@@ -169,6 +169,9 @@
 	## Estado de PBIs (actualizado 2026-01-18)
 
 	- **Arreglar carga de `Settings` en tests**: pendiente. (Impacto: tests de colección pueden fallar por ValidationError)
+	 - **Arreglar carga de `Settings` en tests**: Parcialmente mitigado (18 Ene 2026).
+		 - `manage.py:cmd_check_imports` fue parcheado para evitar instanciar `Settings` durante la comprobación de entorno; ahora valida las variables críticas leyendo `os.environ` tras cargar `.env` si existe.
+		 - Recomendación: aplicar refactor progresivo para mover llamadas a `get_settings()` fuera de nivel módulo en `backend/main.py` y routers para evitar validaciones en import-time.
 	- **TenantMiddleware**: completado (implementado y registrado en `backend/main.py`).
 	- **Verificar `get_db()` aplica `search_path`**: completado (unit test `backend/tests/unit/test_search_path.py`).
 	- **Implementar `JWKSManager` y dependencias de auth**: pendiente (planificado como siguiente paso prioritario).

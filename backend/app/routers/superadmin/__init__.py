@@ -16,7 +16,6 @@ from typing import Annotated
 
 import jwt
 import os
-from app.core.config import get_settings
 from app.database import get_master_db
 from app.models.base import Base
 from app.models.superadmin import SuperAdmin
@@ -33,7 +32,6 @@ from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/superadmin", tags=["superadmin"])
 security = HTTPBearer()
-settings = get_settings()
 
 TENANTS_DB_DIR = Path(__file__).resolve().parents[4] / "tenants_db"
 
@@ -53,6 +51,9 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
     """Crear JWT token."""
+    from app.core.config import get_settings as _get_settings
+
+    settings = _get_settings()
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=30))
     to_encode.update({"exp": expire, "is_superadmin": True})
@@ -62,6 +63,9 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
 def decode_token(token: str) -> dict:
     """Decodificar y validar JWT."""
     try:
+        from app.core.config import get_settings as _get_settings
+
+        settings = _get_settings()
         payload = jwt.decode(
             token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
         )
@@ -95,6 +99,9 @@ def superadmin_login(req: SuperAdminLoginReq, db: Session = Depends(get_master_d
     # las variables de entorno directas. Esto protege contra problemas de
     # orden de importación durante los tests (p. ej. settings cacheado antes
     # de que conftest establezca vars de entorno).
+    from app.core.config import get_settings as _get_settings
+
+    settings = _get_settings()
     env_user = getattr(settings, "SUPER_ADMIN_USER", None) or os.environ.get(
         "SUPER_ADMIN_USER"
     )
