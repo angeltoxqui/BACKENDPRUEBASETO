@@ -46,12 +46,17 @@ Este documento describe el uso de PBIs (Product Backlog Items) para organizar tr
 - `PBI-0004`: Endpoint provisioning `/api/super-admin/stores` (`.github/plans/tasks/PBI-0004-provisioning-endpoint.md`).
  - `PBI-0004` (COMPLETED): Endpoint provisioning `/api/super-admin/stores` (`.github/plans/tasks/PBI-0004-provisioning-endpoint.md`).
 - `PBI-0005`: QR generation + Employee login (`.github/plans/tasks/PBI-0005-qr-employee-login.md`).
+ - `PBI-0005`: QR generation + Employee login (`.github/plans/tasks/PBI-0005-qr-employee-login.md`).
+	- **Estado (2026-01-18):** Unit test para subida de QR (BytesIO) añadido y pasado localmente usando mock de Supabase. La generación de QR y la normalización de `BytesIO` a `bytes` están implementadas en `backend/app/services/qr.py`. El endpoint `POST /api/auth/login-qr` sigue pendiente (implementación e integración).
 - `PBI-0006`: Refactor routers y skeleton para Core APIs (`.github/plans/tasks/PBI-0006-refactor-routers-core-apis.md`).
 - `PBI-0007`: Configurar Alembic para migraciones por schema (`.github/plans/tasks/PBI-0007-alembic-schema-migrations.md`).
 
 ### PBI urgente: tests
 
 - `PBI-0008` (Proposed): Corregir la colección de tests y asegurar `uv run manage.py test-all` pasa en local y CI. Incluye: evitar instanciación de `Settings` en import time, fixtures de test para envs, y documentación de `.env.test` si procede.
+	- Ruta propuesta: `.github/plans/tasks/PBI-0008-fix-tests-collection.md` (crear cuando se acepte).
+ - `PBI-0008` (Proposed): Corregir la colección de tests y asegurar `uv run manage.py test-all` pasa en local y CI. Incluye: evitar instanciación de `Settings` en import time, fixtures de test para envs, y documentación de `.env.test` si procede.
+	- **Nota (2026-01-18):** Se aplicó una corrección puntual para permitir tests unitarios de QR (mocking del cliente Supabase). Queda pendiente la revisión global de la carga de `Settings` en tiempo de import para evitar ValidationError durante la colección de pytest.
 	- Ruta propuesta: `.github/plans/tasks/PBI-0008-fix-tests-collection.md` (crear cuando se acepte).
 
 ## Acceptance for the PRD

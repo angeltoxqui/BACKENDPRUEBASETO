@@ -45,8 +45,34 @@
 - `JWKSManager` encapsula `PyJWKClient` para resolver la clave pública por `kid`.
 - `decode_supabase_token()` debe validar al menos:
 	````markdown
+	## Recent Actions — 2026-01-18 (QR integration update)
 
-	# OpenMemory — backend-setoi (SETOI)
+	- **Añadidos:**
+		- `backend/app/services/qr.py`: funciones `generate_qr_image()` y `upload_qr_to_storage()` (usa `qrcode`, `Pillow` y `supabase-py`). La importación del cliente de Supabase se realiza de forma diferida para evitar fallos en tiempo de recogida de pruebas.
+		- `backend/tests/integration/test_qr_upload.py`: test marcado `@pytest.mark.integration` que genera un PNG QR real, lo sube al bucket definido en `QR_BUCKET` y verifica la URL accesible. El test se salta si faltan variables de entorno. Nota: por petición, el test deja el archivo en el bucket (limpieza manual necesaria si procede).
+		- `backend/app/core/exceptions.py`: `EnvConfigError` para errores claros de configuración/entorno.
+		- Ajustes de entorno y herramientas: `pytest.ini` (`pythonpath = backend`, configuración `pytest-asyncio`), `requirements.txt` (se añadieron `supabase`, `qrcode`, `Pillow`) y validaciones en `manage.py` para variables Supabase/QR.
+
+	- **Notas operativas:**
+		- Variables requeridas para ejecutar la integración: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` o `SUPABASE_KEY`, `QR_BUCKET`, `QR_EXPIRY_DAYS`.
+		- Instalar dependencias locales antes de ejecutar las pruebas:
+
+			```bash
+			pip install -r requirements.txt
+			```
+
+		- Ejecutar la prueba de integración (con las variables de entorno exportadas):
+
+			```bash
+			pytest -q backend/tests/integration/test_qr_upload.py -k test_qr_upload_to_bucket_and_get_url
+			```
+
+	- **Próximos pasos recomendados:**
+		- Añadir tests unitarios que mockeen el cliente de Supabase para cubrir `generate_qr_image()` y la lógica de subida.
+		- Implementar el endpoint `POST /api/auth/login-qr` (validar `qr_token` en el schema del tenant y emitir JWT) y sus pruebas unitarias/integración.
+		- Revisar y limpiar manualmente los objetos subidos al bucket tras ejecutar pruebas de integración si se desea mantener el bucket ordenado.
+
+	- **Estado:** cambios aplicados en la rama `feature-supabase`. El desarrollador debe instalar dependencias y exportar las variables de entorno para recoger y ejecutar las pruebas de integración localmente.
 
 	## Overview
 	 - Repo backend-only para SETOI (FastAPI + SQLAlchemy 2.x + Pydantic v2) orientado a Supabase.
@@ -149,6 +175,8 @@
 	 - **Implementar `JWKSManager` y dependencias de auth**: completado (implementado y tests añadidos 2026-01-18).
 	- **Implementar router provisioning `/api/super-admin/stores`**: pendiente (requiere dependencias de auth para validar superadmin).
 	- **Implementar router provisioning `/api/super-admin/stores`**: completado (endpoint agregado con intento RPC y fallback ORM; tests añadidos).
+
+	- **Tests QR (unit + integration)**: unidad añadida y unit test que mockea Supabase PASS (BytesIO normalized). Integration test permanece marcado `@pytest.mark.integration` y se salta si faltan vars. PBI asociado marcado como cerrado.
 
 	## Env vars adicionales para provisioning
 
@@ -372,6 +400,31 @@
 ## Debug: ValidationError durante colección de tests (Pydantic Settings)
 
 - **Fecha:** 2026-01-18
+
+## Incidente: fallo en test QR (2026-01-18)
+
+- **Síntoma:** `backend/tests/integration/test_qr_upload.py` falla en la fase de colección o en tiempo de ejecución con errores tipo `ModuleNotFoundError: No module named 'qrcode'` o con fallos al intentar acceder a Supabase.
+- **Causa raíz (confirmada):** dependencias opcionales no instaladas y/o variables de entorno necesarias para la integración no presentes en el entorno local. El test de integración requiere librerías (`qrcode`, `Pillow`, `supabase`) y valores para `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`/`SUPABASE_KEY`, y `QR_BUCKET`.
+- **Acción tomada:** se cambiaron las importaciones en `backend/app/services/qr.py` a imports diferidos (lazy imports) y se añadió `EnvConfigError` para devolver mensajes claros cuando faltan dependencias o variables de entorno.
+- **Variables requeridas para ejecutar el test de integración:**
+	- `SUPABASE_URL`
+	- `SUPABASE_SERVICE_ROLE_KEY` o `SUPABASE_KEY`
+	- `QR_BUCKET`
+	- opcional: `QR_EXPIRY_DAYS` (configurable, default en `.env.example`)
+- **Comandos recomendados antes de ejecutar la integración:**
+
+```powershell
+pip install -r requirements.txt
+setx SUPABASE_URL "https://<your-project>.supabase.co"
+setx SUPABASE_SERVICE_ROLE_KEY "sb_..."
+setx QR_BUCKET "tenant-qrs"
+pytest -q backend/tests/integration/test_qr_upload.py -k test_qr_upload_to_bucket_and_get_url
+```
+
+- **Siguientes pasos recomendados:**
+	- Añadir tests unitarios que hagan mock del cliente Supabase para cubrir `upload_qr_to_storage()` sin requerir credenciales.
+	- Añadir un README de pruebas de integración con los pasos mínimos para ejecutar los tests que tocan Supabase (env vars, permisos del bucket, limpieza manual).
+	- (Opcional) añadir una fixture de test que cargue variables de entorno mínimas desde un `.env.test` seguro para CI.
 - **Síntoma:** `pytest` se interrumpe en la fase de colección con un error de validación de Pydantic:
 
 ```
@@ -456,6 +509,13 @@ ALGORITHM
 - `PBI-0001` marcado como COMPLETADO.
 - Parche aplicado temporal: `backend/app/core/security/jwks.py` modificado para resolver `Settings` perezosamente dentro de `decode_supabase_token()` y así evitar `pydantic.ValidationError` en la fase de colección de `pytest`.
 - `PBI-0008` creado (Corregir colección y ejecución de tests) y está en progreso; pasos siguientes: ejecutar `uv run manage.py test-all`, añadir fixtures o `.env.test` si procede, y asegurar CI.
+
+## Recent Actions — 2026-01-18 (QR service)
+
+- Añadido `backend/app/services/qr.py` con `generate_qr_image()` y `upload_qr_to_storage()` (usa `qrcode`, `Pillow` y `supabase-py`).
+- Añadido test de integración `backend/tests/integration/test_qr_upload.py` que sube un PNG real al bucket definido por `QR_BUCKET` y verifica que la URL sea accesible. El test está marcado `@pytest.mark.integration` y se salta si faltan variables de entorno (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`/`SUPABASE_KEY`, `QR_BUCKET`).
+
+Nota: este test deja el archivo en el bucket por petición del usuario; asegúrate de revisar el bucket y limpiar manualmente si es necesario.
 
 ## Memory: Fix — `test_create_new_tenant_schema` (2026-01-18)
 

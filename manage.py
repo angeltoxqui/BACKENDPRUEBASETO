@@ -101,40 +101,29 @@ def cmd_check_imports(_: argparse.Namespace) -> int:
 
     Usa pydantic si está disponible para una validación más clara.
     """
-    # Ensure backend is importable and let Settings load the .env
-    # (pydantic-settings).
+    # Ensure backend is importable. For this check we intentionally avoid
+    # instantiating the full `Settings` model because that may raise
+    # a pydantic ValidationError when the environment is intentionally
+    # partial (e.g. during static checks). Load .env if available and
+    # validate the specific environment variables we care about.
     _add_backend_to_path()
-    try:
-        from app.core.config import (  # type: ignore[import-not-found]
-            get_settings,
-        )
-
-        settings = get_settings()
-    except Exception as exc:  # pragma: no cover - import/config error
-        print(
-            "ENV CHECK FAIL: could not load settings from " "backend/app/core/config.py"
-        )
-        print(exc)
-        return 1
+    _load_dotenv_if_available()
 
     required = [
-        # QR
+        # Supabase / QR
+        "SUPABASE_URL",
+        "SUPABASE_SERVICE_ROLE_KEY",
         "QR_BUCKET",
-        "QR_EXPIRY_NOTICE_DAYS",
-        "QR_BUCKET_ACCESS_KEY_ID",
-        "QR_BUCKET_SECRET_ACCESS_KEY",
-        "QR_BUCKET_ENDPOINT",
-        # VOUCHER
+        "QR_EXPIRY_DAYS",
+        # VOUCHER (optional but checked)
         "VOUCHER_BUCKET",
-        "VOUCHER_BUCKET_ACCESS_KEY_ID",
-        "VOUCHER_BUCKET_SECRET_ACCESS_KEY",
         "VOUCHER_BUCKET_ENDPOINT",
     ]
 
     missing = []
     for name in required:
-        # Prefer attribute access on settings to reflect pydantic defaults.
-        val = getattr(settings, name, None)
+        # Read directly from the environment for this quick check.
+        val = os.environ.get(name)
         if val is None or (isinstance(val, str) and val.strip() == ""):
             missing.append(name)
 
