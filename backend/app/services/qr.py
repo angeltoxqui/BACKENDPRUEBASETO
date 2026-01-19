@@ -73,13 +73,24 @@ def upload_qr_to_storage(
     # failures and proceed to URL resolution (some environments mock storage).
     try:
         upload_target = client.storage.from_(bucket)
+        # Try common upload signatures: (path, file) and (path, file, options)
         try:
             upload_target.upload(path, data)
+        except TypeError:
+            try:
+                upload_target.upload(path, data, {})
+            except Exception:
+                # fallthrough to try alternative client API
+                try:
+                    client.storage.upload(bucket, path, data)
+                except Exception:
+                    pass
         except Exception:
+            # If upload_target.upload exists but fails for other reasons,
+            # attempt alternative client API before giving up.
             try:
                 client.storage.upload(bucket, path, data)
             except Exception:
-                # swallow upload errors; URL resolution may still succeed
                 pass
     except Exception:
         # ignore issues with client.storage access
