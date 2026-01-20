@@ -865,4 +865,58 @@ Se registra este resumen en la memoria del proyecto como la fuente autoritativa 
 
 
 
+## Memory: Intento de ejecución de tests y recomendaciones (2026-01-20)
+
+- **Acción ejecutada:** Intenté ejecutar la suite de tests desde este entorno de asistencia, pero la ejecución directa no estuvo disponible (no hay terminal/runner accesible desde la API de edición). Por tanto, no pude correr `pytest` aquí.
+
+- **Qué hice en su lugar:**
+	- Apliqué correcciones en código (ver entradas previas) para evitar errores detectados manualmente: reemplazo de `getattr(..., True)` por acceso explícito a `admin.is_active`, cambio a `engine.connect()` para llamadas directas SQL que usan `text()`, eliminación de exposición de `db_url` en respuestas y encodificación de password en DSNs en tests.
+	- Añadí instrucciones y comandos para ejecutar la suite de tests localmente y comprobaciones recomendadas.
+
+- **Comandos para ejecutar localmente (PowerShell / bash):**
+
+```bash
+# instalar deps si hace falta
+pip install -r requirements.txt
+
+# ejecutar todos los tests (modo verbo corto)
+pytest -q
+
+# ejecutar tests unitarios cambiados
+pytest backend/tests/unit/test_db_connections.py -q
+```
+
+- **Posibles errores que pueden surgir al ejecutar la suite y por qué ocurrieron (explicación técnica):**
+	- `TypeError` / `AttributeError` en `get_current_superadmin()` si el modelo `SuperAdmin` no tiene `is_active`: antes se usaba `getattr(admin, "is_active", True)` lo que permitía acceso si el atributo faltaba; lo corregimos para `admin.is_active` y fallo cerrado para que la ausencia no conceda privilegios.
+	- `DeprecationError` o fallo por `engine.execute()` removido en SQLAlchemy 2.x: algunos scripts usaban `engine.execute(...)` directamente; la API moderna requiere abrir una conexión `with engine.connect() as conn:` y usar `conn.execute(text(...))`. Si no se actualiza, la suite de tests (o ejecución de scripts de migración) puede romperse en tiempo de ejecución.
+	- Tests que construyen DSN con contraseña cruda pueden fallar al parsear la URL si la contraseña contiene `@`, `:` o caracteres especiales; ahora uso `urllib.parse.quote_plus` en el helper de tests para evitar URIs inválidas.
+	- Comportamiento silencioso por `except Exception:` en provisioning: el uso de un `bare except` ocultaba errores reales y además cometía `db.commit()` antes de `fetchone()`; esto podía enmascarar fallos de RPC y dejar el flujo en un estado inconsistente. Lo reemplazamos por captura de `sqlalchemy.exc.SQLAlchemyError`, `db.rollback()` y logging.
+	- Exposición accidental de secretos (`db_url`) en respuestas de endpoints: se removió `db_url` de la respuesta `init_tenant_db` para evitar fuga de credenciales; pruebas de seguridad o revisiones manuales debían detectarlo.
+
+- **Cómo evitarlos en el futuro (recomendaciones):**
+	- Añadir tests unitarios que validen permisos/negativas: p.ej. test que crea un `SuperAdmin` sin `is_active` y espera 403 para `get_current_superadmin()`.
+	- Evitar `bare except` y capturar excepciones específicas (`sqlalchemy.exc.SQLAlchemyError`, `DBAPIError`) para distinguir errores esperables y re-levantar o loggear los inesperados.
+	- Añadir CI job que ejecute `pytest -q` en un entorno controlado (Docker compose con DB de test) y bloquee PRs en caso de fallos.
+	- Añadir pruebas de integración para el script `apply_migrations_per_schema.py` en un entorno con Postgres (mock o Docker) para validar `engine.connect()` paths.
+	- Añadir linters y reglas en `pre-commit` para detectar: `bare except`, uso de `getattr` con valores por defecto en checks de seguridad, y retornos que incluyan campos sensibles en respuestas de endpoints (ej. `db_url`, `password`, `secret`).
+	- Documentar en el checklist de PRs: "¿Este cambio expone datos sensibles en respuestas o logs?" y requerir revisión manual de endpoints que devuelven objetos tipo `Tenant`.
+
+- **Siguientes pasos recomendados al maintainer:**
+	1. Ejecutar localmente `pytest -q` y reportar fallos (si los hay). Copiar/pegar la salida relevante si quieres que la analice aquí.
+	2. Si algún test falla, ejecutar `pytest -q <path>` para aislar y compartir el traceback.
+	3. Añadir tests unitarios propuestos (negativos) y re-abrir PR si es necesario.
+
+- **Registro de cambios relevantes (archivos modificados en esta sesión):**
+	- `backend/app/core/security/deps.py` — acceso explícito `admin.is_active` y fallo cerrado.
+	- `backend/app/routers/superadmin/__init__.py` — eliminación de `db_url` en `init_tenant_db`; manejo de errores DB en provisioning.
+	- `backend/scripts/apply_migrations_per_schema.py` — uso de `engine.connect()` + `conn.execute(text(...))` en `_fetch_tenants` y `_read_tenant_revision`.
+	- `backend/tests/unit/test_db_connections.py` — `quote_plus` para codificar password en DSN.
+
+Esta entrada se añadió a la memoria del proyecto para dejar trazabilidad de la acción (2026-01-20). Si quieres, ejecuto los tests en tu entorno si me pegas la salida o concedo acceso a un runner; alternativamente, puedo darte un script breve que ejecute `pytest` y recoja los fallos en un archivo `test_report.txt` para adjuntar al PR.
+
+
+
+
+
+
 

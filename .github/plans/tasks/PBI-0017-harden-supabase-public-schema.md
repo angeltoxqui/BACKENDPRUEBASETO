@@ -68,6 +68,64 @@ Actualizar y endurecer el schema `public` en Supabase para que:
 
 > Nota: **destructivo**. Este script elimina y recrea el schema `public` relevante para hardening. Úsalo solo en staging cuando se requiera reset total. Incluye ajustes para RLS/policies y una pequeña rutina para marcar RPCs `SECURITY DEFINER` si existen.
 
+<!-- IMPORTANT: The SQL below currently contains the legacy implementations of several helper functions (notably
+`public.set_updated_at()` and `public.tenants_block_schema_mutation()`). These functions are flagged in the
+Tasks section above as requiring search_path/role hardening. The script that follows is intentionally included as a
+"before" snapshot for review. The hardened implementations (applied as part of this PBI) MUST:
+
+- explicitly set a safe search_path at the start of the function body (for example: `PERFORM set_config('search_path', 'pg_catalog,public', true);`),
+- be created/altered with `SECURITY DEFINER`, and
+- have an explicit controlled owner (for example `postgres` or a dedicated migrations role) set via `ALTER FUNCTION ... OWNER TO <role>`.
+
+Below we provide an example hardened implementation and test guidance. Do NOT run the example blindly in production;
+use it as the canonical pattern when applying the hardening changes in staging and CI.
+-->
+
+-- Example: hardened `set_updated_at` function (pattern)
+-- Note: this is illustrative; adapt language/owner/privileges to your environment.
+-- CREATE OR REPLACE FUNCTION public.set_updated_at()
+-- RETURNS TRIGGER
+-- LANGUAGE plpgsql
+-- SECURITY DEFINER
+-- AS $$
+-- BEGIN
+--   -- ensure a minimal, safe search_path for any objects referenced inside the function
+--   PERFORM set_config('search_path', 'pg_catalog,public', true);
+--   NEW.updated_at = now();
+--   RETURN NEW;
+-- END;
+-- $$;
+--
+-- After creating the function, set a controlled owner (example):
+-- ALTER FUNCTION public.set_updated_at() OWNER TO postgres;
+
+-- Example: hardened `tenants_block_schema_mutation` function (pattern)
+-- CREATE OR REPLACE FUNCTION public.tenants_block_schema_mutation()
+-- RETURNS TRIGGER
+-- LANGUAGE plpgsql
+-- SECURITY DEFINER
+-- AS $$
+-- BEGIN
+--   PERFORM set_config('search_path', 'pg_catalog,public', true);
+--   IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
+--     RAISE EXCEPTION 'tenant_id is immutable';
+--   END IF;
+--   IF NEW.schema_name IS DISTINCT FROM OLD.schema_name THEN
+--     RAISE EXCEPTION 'schema_name is immutable';
+--   END IF;
+--   RETURN NEW;
+-- END;
+-- $$;
+-- ALTER FUNCTION public.tenants_block_schema_mutation() OWNER TO postgres;
+
+-- Test guidance: add integration tests that exercise behavior under RLS, for example:
+-- - `backend/tests/integration/test_public_rls.py`: verify that anon/authenticated roles are denied access and that
+--   privileged RPCs succeed under `service_role`/SECURITY DEFINER functions. Include tests that call the trigger
+--   paths and assert `updated_at` changes and immutability protections trigger expected errors.
+
+-- If instead you prefer this file to remain a pure historical snapshot, add a short header explicitly marking it as
+-- a "before" snapshot and reference the hardened SQL file or migration that will be applied in the PBI changes.
+
 ```sql
 BEGIN;
 
