@@ -78,6 +78,16 @@ Estas PBIs están en `.github/plans/tasks/` y referenciadas en `PRD` para la pr�
 3. Ejecutar checklist de `PBI-0011` y `PBI-0014` en entornos controlados (staging).
 4. Preparar `docs/endpoints_frontend.md` como entregable para frontend (PBI-0012).
 
+## Quick Update — 2026-01-19
+
+- **Tests:** El usuario ejecutó la suite de tests con las variables `.env` completas; todos los tests pasaron. No fue necesario reconstruir la base de datos.
+- **Estado operativo:** No se requieren cambios inmediatos en la DB por el resultado de los tests, dejar como TODO para seguimiento.
+- **Pendiente detectado (anotar en plan):** corregir dos funciones en `public` que presentan un problema de rol/search_path:
+	- `public.tenants_block_schema_mutation` — role mutable search_path
+	- `public.set_updated_at` — role mutable search_path
+
+- **Acción:** añadida nota en PBI-0017 para investigar y corregir ambas funciones (asegurar `SECURITY DEFINER`/propietario adecuado y eliminar cambios peligrosos de `search_path` desde funciones si aplica).
+
 
 - **Notas de cierre:**
 	- Esta entrada documenta el cierre del PBI-0007 (ver archivo `.github/plans/tasks/PBI-0007-alembic-schema-migrations.md`). Para trazabilidad, el PR que contiene estos cambios debe incluir esta referencia y la lista de archivos modificados.

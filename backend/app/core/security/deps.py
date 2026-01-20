@@ -64,7 +64,13 @@ def get_current_superadmin(
 
     if not admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No es superadmin")
-    if not getattr(admin, "is_active", True):
+    try:
+        if not admin.is_active:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, "Cuenta superadmin desactivada"
+            )
+    except AttributeError:
+        # Missing or renamed attribute: fail closed
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Cuenta superadmin desactivada")
 
     return claims

@@ -157,7 +157,6 @@ def init_tenant_db(
     return {
         "ok": True,
         "message": f"DB inicializada para tenant '{slug}'",
-        "db_url": tenant.db_url,
     }
 
 
@@ -188,6 +187,9 @@ def provision_store(
         "actor_user_id": actor_user_id,
     }
 
+    from sqlalchemy import exc as sa_exc
+    import logging
+
     try:
         # Try RPC call first; many deployments provide `public.create_store_tenant`.
         result = db.execute(
@@ -196,15 +198,22 @@ def provision_store(
             ),
             params,
         )
-        db.commit()
         row = result.fetchone()
+        db.commit()
         if row is not None:
             # RPC may return a record with tenant_schema/tenant_id
             val = row[0]
             return {"tenant_schema": val, "message": "provisioned via rpc"}
+    except sa_exc.SQLAlchemyError as e:
+        # DB-specific error: rollback and log, then fall back to ORM path
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        logging.exception("RPC provisioning failed with DB error: %s", e)
     except Exception:
-        # Fall through to ORM fallback
-        pass
+        # Unexpected error: re-raise
+        raise
 
     # Fallback: create a Tenant via ORM in master DB
     slug = data.name.strip().lower().replace(" ", "-")

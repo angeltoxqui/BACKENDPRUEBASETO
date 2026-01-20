@@ -15,7 +15,7 @@ Tags: supabase, db, public-schema, security, rls
 - No incluye ni asume nada de Railway ni de schemas tenant (datos operativos de tiendas).
 
 ## Problema
-El archivo [sql/supabase/public.schema.sql](../../..//sql/supabase/public.schema.sql) está deprecado como “source of truth” (export parcial “for context only”) y no incluye hardening de seguridad (RLS/policies) ni constraints esenciales.
+El archivo [sql/supabase/public.schema.sql](../../../sql/supabase/public.schema.sql) está deprecado como “source of truth” (export parcial “for context only”) y no incluye hardening de seguridad (RLS/policies) ni constraints esenciales.
 
 ## Objetivo
 Actualizar y endurecer el schema `public` en Supabase para que:
@@ -42,6 +42,10 @@ Actualizar y endurecer el schema `public` en Supabase para que:
 3. Documentar en el PR de despliegue cómo aplicar este cambio y el racional de seguridad (backend-only).
 4. (Opcional) Crear una migración Supabase CLI equivalente para despliegue repetible.
 5. Implementar cambios mínimos en el backend para compatibilidad con el `public` hardened (ver sección "Backend changes" abajo).
+6. Investigar y corregir funciones con problemas de rol/search_path en `public` detectadas en ejecución de pruebas:
+  - `public.tenants_block_schema_mutation` — role mutable search_path (revisar seguridad y comportamiento de trigger)
+  - `public.set_updated_at` — role mutable search_path (revisar seguridad y comportamiento de trigger)
+  Acción: asegurar que las funciones no cambien `search_path` de forma insegura, establecer `SECURITY DEFINER` y propietario controlado si corresponde, y añadir tests que verifiquen comportamiento bajo RLS.
 
 ## Backend changes (scope limitado)
 - El backend debe adaptarse a la versión hardening de `public` sin cambiar la arquitectura multi‑tenant (los schemas tenant siguen residiendo en la DB operativa). Los cambios mínimos a implementar son:

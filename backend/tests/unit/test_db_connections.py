@@ -1,5 +1,6 @@
 import os
 import pytest
+from urllib.parse import quote_plus
 
 
 def _is_placeholder(val: str) -> bool:
@@ -29,7 +30,9 @@ def _build_railway_public_url() -> str | None:
     db = os.environ.get("PGDATABASE") or os.environ.get("POSTGRES_DB")
     if not all([user, password, host, port, db]):
         return None
-    return f"postgresql://{user}:{password}@{host}:{port}/{db}"
+    # URL-encode the password to ensure special characters don't break the DSN
+    password_quoted = quote_plus(password)
+    return f"postgresql://{user}:{password_quoted}@{host}:{port}/{db}"
 
 
 @pytest.mark.parametrize("env_var", ["DATABASE_PUBLIC_URL", "MASTER_DATABASE_URL"])

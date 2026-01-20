@@ -96,19 +96,23 @@ def _run_upgrade(tenant_schema: str | None) -> None:
 
 
 def _fetch_tenants(engine) -> list[str]:
-    rows = engine.execute(
-        text("SELECT schema_name FROM public.tenants ORDER BY tenant_id")
-    ).fetchall()
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT schema_name FROM public.tenants ORDER BY tenant_id")
+        )
+        rows = result.fetchall()
     return [str(row[0]) for row in rows if row and row[0]]
 
 
 def _read_tenant_revision(engine, tenant_schema: str) -> str:
     try:
-        row = engine.execute(
-            text(f"SELECT version_num FROM {tenant_schema}.alembic_version")
-        ).fetchone()
-        if row and row[0]:
-            return str(row[0])
+        with engine.connect() as conn:
+            result = conn.execute(
+                text(f"SELECT version_num FROM {tenant_schema}.alembic_version")
+            )
+            row = result.fetchone()
+            if row and row[0]:
+                return str(row[0])
     except Exception:
         return "unknown"
     return "unknown"
