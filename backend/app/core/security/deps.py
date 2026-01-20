@@ -49,18 +49,18 @@ def get_current_superadmin(
 ) -> Dict[str, Any]:
     """Dependency que asegura que el usuario es superadmin.
 
-    Busca en `public.superadmins` por `email` o `username` según lo disponible
-    en los claims. Si no se encuentra, lanza 403.
+    Valida contra `public.superadmins.user_id` usando el claim `sub` (UUID).
+    Si no se encuentra o está inactivo, lanza 403.
     """
-    candidate_email = claims.get("email")
     candidate_sub = claims.get("sub")
+    if not candidate_sub:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Claims inválidos",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
-    query = db.query(SuperAdmin)
-    admin = None
-    if candidate_email:
-        admin = query.filter(SuperAdmin.email == candidate_email).first()
-    if not admin and candidate_sub:
-        admin = query.filter(SuperAdmin.username == candidate_sub).first()
+    admin = db.query(SuperAdmin).filter(SuperAdmin.user_id == candidate_sub).first()
 
     if not admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No es superadmin")

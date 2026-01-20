@@ -1,7 +1,6 @@
-"""Router de SuperAdmin: autenticación y gestión de tenants.
+"""Router de SuperAdmin: gestión de tenants.
 
 Endpoints:
-- POST /superadmin/auth/login - Login de superadmin
 - GET /superadmin/tenants/ - Listar tenants
 - POST /superadmin/tenants/ - Crear tenant
 - GET /superadmin/tenants/{slug} - Obtener tenant
@@ -10,127 +9,30 @@ Endpoints:
 - POST /superadmin/tenants/{slug}/init-db - Inicializar DB del tenant
 """
 
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 
-import jwt
-import os
+from app.core.security.deps import get_current_superadmin
 from app.database import get_master_db
 from app.models.base import Base
-from app.models.superadmin import SuperAdmin
 from app.models.tenant import Tenant
-from app.schemas.superadmin import SuperAdminLoginReq, SuperAdminLoginResp
-from app.schemas.tenant import TenantCreate, TenantListResp, TenantResp, TenantUpdate
 from app.schemas.superadmin import ProvisionStoreReq, ProvisionStoreResp
+from app.schemas.tenant import TenantCreate, TenantListResp, TenantResp, TenantUpdate
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 # Importar Base y todos los modelos del tenant para crear tablas
 
 router = APIRouter(prefix="/superadmin", tags=["superadmin"])
-security = HTTPBearer()
 
 TENANTS_DB_DIR = Path(__file__).resolve().parents[4] / "tenants_db"
-
-
-# --- Utilidades de seguridad ---
-def hash_password(password: str) -> str:
-    """Hash simple para dev. En prod usar bcrypt/argon2."""
-    import hashlib
-
-    return hashlib.sha256(password.encode()).hexdigest()
-
-
-def verify_password(plain: str, hashed: str) -> bool:
-    """Verificar password hasheado."""
-    return hash_password(plain) == hashed
-
-
-def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
-    """Crear JWT token."""
-    from app.core.config import get_settings as _get_settings
-
-    settings = _get_settings()
-    to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=30))
-    to_encode.update({"exp": expire, "is_superadmin": True})
-    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
-
-
-def decode_token(token: str) -> dict:
-    """Decodificar y validar JWT."""
-    try:
-        from app.core.config import get_settings as _get_settings
-
-        settings = _get_settings()
-        payload = jwt.decode(
-            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
-        )
-        if not payload.get("is_superadmin"):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "No es superadmin")
-        return payload
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token expirado")
-    except jwt.InvalidTokenError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token inválido")
-
-
-# --- Dependency: verificar superadmin ---
-def verify_superadmin(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
-) -> dict:
-    """Dependency que valida token de superadmin."""
-    return decode_token(credentials.credentials)
-
-
-# --- Auth endpoints ---
-@router.post("/auth/login", response_model=SuperAdminLoginResp)
-def superadmin_login(req: SuperAdminLoginReq, db: Session = Depends(get_master_db)):
-    """Login de superadmin.
-
-    Primero intenta con credenciales de .env (SUPER_ADMIN_USER/PASSWORD).
-    Si no coincide, busca en la tabla superadmins.
-    """
-    # 1. Verificar credenciales de .env (superadmin "root")
-    # Leer credenciales desde settings si están disponibles; si no, fallback a
-    # las variables de entorno directas. Esto protege contra problemas de
-    # orden de importación durante los tests (p. ej. settings cacheado antes
-    # de que conftest establezca vars de entorno).
-    from app.core.config import get_settings as _get_settings
-
-    settings = _get_settings()
-    env_user = getattr(settings, "SUPER_ADMIN_USER", None) or os.environ.get(
-        "SUPER_ADMIN_USER"
-    )
-    env_pass = getattr(settings, "SUPER_ADMIN_PASSWORD", None) or os.environ.get(
-        "SUPER_ADMIN_PASSWORD"
-    )
-
-    if env_user and env_pass and req.username == env_user and req.password == env_pass:
-        token = create_access_token({"sub": req.username, "type": "env_superadmin"})
-        return SuperAdminLoginResp(access_token=token, username=req.username)
-
-    # 2. Buscar en tabla superadmins
-    superadmin = (
-        db.query(SuperAdmin).filter(SuperAdmin.username == req.username).first()
-    )
-    if not superadmin or not verify_password(req.password, superadmin.password_hash):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Credenciales inválidas")
-
-    if not superadmin.is_active:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Cuenta desactivada")
-
-    token = create_access_token({"sub": superadmin.username, "id": superadmin.id})
-    return SuperAdminLoginResp(access_token=token, username=superadmin.username)
 
 
 # --- Tenant CRUD ---
 @router.get("/tenants/", response_model=list[TenantListResp])
 def list_tenants(
-    _: Annotated[dict, Depends(verify_superadmin)],
+    _: Annotated[dict, Depends(get_current_superadmin)],
     db: Session = Depends(get_master_db),
 ):
     """Listar todos los tenants."""
@@ -142,7 +44,7 @@ def list_tenants(
 )
 def create_tenant(
     data: TenantCreate,
-    _: Annotated[dict, Depends(verify_superadmin)],
+    _: Annotated[dict, Depends(get_current_superadmin)],
     db: Session = Depends(get_master_db),
 ):
     """Crear un nuevo tenant (negocio).
@@ -179,7 +81,7 @@ def create_tenant(
 @router.get("/tenants/{slug}", response_model=TenantResp)
 def get_tenant(
     slug: str,
-    _: Annotated[dict, Depends(verify_superadmin)],
+    _: Annotated[dict, Depends(get_current_superadmin)],
     db: Session = Depends(get_master_db),
 ):
     """Obtener un tenant por slug."""
@@ -193,7 +95,7 @@ def get_tenant(
 def update_tenant(
     slug: str,
     data: TenantUpdate,
-    _: Annotated[dict, Depends(verify_superadmin)],
+    _: Annotated[dict, Depends(get_current_superadmin)],
     db: Session = Depends(get_master_db),
 ):
     """Actualizar un tenant."""
@@ -213,7 +115,7 @@ def update_tenant(
 @router.delete("/tenants/{slug}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_tenant(
     slug: str,
-    _: Annotated[dict, Depends(verify_superadmin)],
+    _: Annotated[dict, Depends(get_current_superadmin)],
     db: Session = Depends(get_master_db),
 ):
     """Eliminar un tenant (soft delete: is_active=False)."""
@@ -230,7 +132,7 @@ def delete_tenant(
 @router.post("/tenants/{slug}/init-db")
 def init_tenant_db(
     slug: str,
-    _: Annotated[dict, Depends(verify_superadmin)],
+    _: Annotated[dict, Depends(get_current_superadmin)],
     db: Session = Depends(get_master_db),
 ):
     """Inicializar la DB del tenant (crear todas las tablas).
@@ -265,7 +167,7 @@ def init_tenant_db(
 )
 def provision_store(
     data: ProvisionStoreReq,
-    _: Annotated[dict, Depends(verify_superadmin)],
+    claims: Annotated[dict, Depends(get_current_superadmin)],
     db: Session = Depends(get_master_db),
 ):
     """Provision a new store using `public.create_store_tenant` RPC when available.
@@ -275,12 +177,23 @@ def provision_store(
     """
     from sqlalchemy import text
 
-    params = {"name": data.name, "plan": data.plan, "owner_email": data.owner_email}
+    actor_user_id = claims.get("sub")
+    admin_name = data.admin_name or claims.get("email") or "superadmin"
+    params = {
+        "tenant_id": data.tenant_id,
+        "store_name": data.name,
+        "plan": data.plan,
+        "owner_user_id": str(data.owner_user_id),
+        "admin_name": admin_name,
+        "actor_user_id": actor_user_id,
+    }
 
     try:
         # Try RPC call first; many deployments provide `public.create_store_tenant`.
         result = db.execute(
-            text("SELECT public.create_store_tenant(:name, :plan, :owner_email)"),
+            text(
+                "SELECT public.create_store_tenant(:tenant_id, :store_name, :plan, :owner_user_id, :admin_name, :actor_user_id)"
+            ),
             params,
         )
         db.commit()

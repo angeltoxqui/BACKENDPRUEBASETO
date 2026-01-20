@@ -782,6 +782,74 @@ Acción: revisar la `SKILL.md` y adaptar comandos si tu flujo de deploy usa otra
 
 - Archivo de respaldo: `docs/archived-pbis/cloudsql-pbis-archive.md` (resumen y referencias a `sql/provisioning/`, `backend/scripts/apply_migrations_cloudsql.py` y `backend/app/utils/cloudsql.py`).
 
+## Nota — `.env.example` y detección de secretos (2026-01-19)
+
+- **Incidente:** durante la ejecución de `pre-commit` en local, el detector de secretos (`ggshield`) reportó un incidente tipo "Generic Password" en `./.env.example` por fragmentos de DSN que incluían apariencias de credenciales.
+- **Acción tomada:** se editaron y saneó los ejemplos en `./.env.example`: se eliminaron fragmentos de contraseñas inline en DSNs (p.ej. `user:pass@` → `user@`), se unificaron los placeholders a formatos seguros (`<your-*>`) y se añadió orientación para usar secretos en CI (GitHub Secrets / Railway Secrets) o `POSTGRES_PASSWORD_FILE` en entornos Docker.
+- **Estado:** los cambios se aplicaron en la rama `feature-prepare-to-deploy`. No se almacenaron secretos reales en el repositorio ni en la memoria.
+- **Recomendación inmediata:** re-ejecutar localmente `pre-commit run --all-files` y, si el detector señala entradas adicionales, sustituir esos fragmentos por placeholders claros o referenciarlos como archivos secretos (p.ej. `POSTGRES_PASSWORD_FILE`).
+- **Notas operativas:** documentar en el PR asociado que `.env.example` fue saneado para evitar falsos positivos en scanners de secretos y que las claves reales deben almacenarse en el gestor de secretos del CI.
+
+## Memory: Audit — Supabase `public` schema vs backend (2026-01-19)
+
+- **Contexto:** el archivo [sql/supabase/public.schema.sql](sql/supabase/public.schema.sql) es una **referencia** (no migración). Fue actualizado para reflejar el hardening propuesto en PBI-0017 (constraints, triggers, RLS/policies), pero el script ejecutable para Supabase SQL Editor vive en `.github/plans/tasks/PBI-0017-harden-supabase-public-schema.md`.
+
+- **Aclaración de arquitectura (scope):** Supabase se usa para **Auth** y para metadata/ACL en `public` (p.ej. `public.superadmins`, `public.tenant_users`, `public.tenants`). Railway/Postgres se usa para datos operativos por tienda (schemas tenant). Aunque forman parte del mismo sistema, **son DBs distintas**: este audit aplica únicamente al `public` schema de Supabase.
+
+- **Preferencia del usuario (2026-01-19):** evitar mezclar o inferir reglas/DDL de Railway al revisar Supabase `public`; mantener el análisis y las propuestas SQL estrictamente dentro del contexto de Supabase `public`.
+
+- **Planificación:** se creó un PBI dedicado con el hardening de `public` y el SQL listo para ejecutar en el Supabase SQL Editor: `.github/plans/tasks/PBI-0017-harden-supabase-public-schema.md`.
+
+- **Nota sobre baseline:** si se reusa SQL histórico como referencia, validar primero que aplique al Supabase `public` actual (Auth/ACL). Cualquier provisioning de schemas tenant pertenece a Railway y no debe asumirse como parte de Supabase.
+
+
+- **Hallazgos críticos (desalineación):**
+	- `public.schema_migration_history` en el export no incluye `UNIQUE(schema_name, migration_name)`; el runner de migraciones por schema depende de idempotencia y de esta unicidad.
+	- `public.tenant_users` en el export no tiene `UNIQUE(tenant_id, user_id)` ni `ON DELETE CASCADE` en el FK; esto permite duplicados y deja filas huérfanas.
+	- `public.tenants.schema_name`: el hardening ya migró a `GENERATED ALWAYS ... STORED` para evitar `DEFAULT` con referencia a `tenant_id`.
+	- El backend contiene rutas/flows legacy para “superadmin local” (username/password_hash) que no matchean el modelo Supabase `public.superadmins` (uuid + email + is_active).
+	- El backend tiene una llamada RPC legacy a `create_store_tenant(name, plan, owner_email)` pero el baseline actual define la función con firma `(tenant_id, store_name, plan, owner_user_id, admin_name, actor_user_id)`.
+
+- **Implicación de seguridad:** para un backend-only, es preferible restringir acceso PostgREST a tablas `public.*` (RLS estricto + grants mínimos) y usar RPC con `SECURITY DEFINER` para provisioning; evitar exponer `tenants/superadmins/tenant_users` a `anon/authenticated` salvo que el producto lo requiera.
+
+- **Acción recomendada (PBI-0011):** generar una migración Supabase CLI que alinee `public` con el baseline (constraints + RLS + RPC) y luego ajustar el backend para validar superadmin via JWT (JWKS) + `public.superadmins.user_id == claims['sub']`.
+
+**PBI-0017 — Detalle para proceder (ventajas, desventajas y estado actual)**
+
+- Descripción corta: hardening del `public` schema en Supabase (RLS, policies, constraints, triggers) y cambios mínimos en el backend para compatibilidad. Scope: solo `public` en Supabase (auth/metadata).
+
+- Ventajas (completas):
+	- Seguridad reforzada: evita exposición accidental de `public.*` a `anon`/`authenticated`.
+	- Integridad de datos: evita duplicados y huérfanos con `UNIQUE` y `ON DELETE CASCADE`.
+	- Migraciones más seguras e idempotentes: `schema_migration_unique` en historia de migraciones.
+	- Trazabilidad: `updated_at` actualizado automáticamente con trigger.
+	- Menor superficie de ataque: las operaciones críticas se realizan con `service_role` o RPCs.
+
+- Desventajas / riesgos (completas):
+	- Si existen clientes o scripts que acceden directamente a `public` con tokens no-privilegiados, se producirá fallo (403). Requiere coordinación antes de aplicar en producción.
+	- Cambios operativos: debugging/manual queries necesitarán credenciales admin (`service_role`).
+	- Requiere cambios backend: `get_current_superadmin()` y provisioning deben migrar a `user_id`/UUID y RPC con `owner_user_id`.
+	- Riesgo de tiempo de inactividad si se aplica en prod sin actualizar el backend.
+
+	- SQL **destructivo** (reset total) para ejecutar en Supabase SQL Editor cuando se requiera recrear `public`. 
+	- Ajustes en backend: superadmin check por `claims['sub']`, provisioning que crea/usa `owner_user_id`, migradores con `ON CONFLICT DO NOTHING`.
+	- Tests: unitarios e integración para validar los flujos.
+
+- Estado actual (qué ya se hizo):
+	- PBI creado: `.github/plans/tasks/PBI-0017-harden-supabase-public-schema.md` (SQL y queries de verificación incluidos).
+	- Memoria actualizada (esta entrada) para dejar claro scope y riesgos.
+	- SQL preparado como **destructivo** (reset total); **NO** aplicado en staging o producción aún.
+	- Backend actualizado: `get_current_superadmin()` por `user_id` (claim `sub`), provisioning con `owner_user_id`/`actor_user_id`, migradores con `ON CONFLICT DO NOTHING`, y tests ajustados.
+
+- Próximos pasos recomendados (orden mínimo seguro):
+	1. Ejecutar SQL en un proyecto Supabase de staging en ventana controlada.
+	2. Implementar cambios backend (superadmin check + provisioning) y desplegar en staging.
+	3. Ejecutar tests e2e; validar logs y `pg_policies` en staging.
+	4. Si OK, aplicar SQL en producción y desplegar backend con la release que incluye los cambios.
+	5. Mantener rollback SQL listo en el PR (drop policies / revert triggers) por si hay problemas.
+
+Se registra este resumen en la memoria del proyecto como la fuente autoritativa para proceder con PBI-0017.
+
 
 
 

@@ -168,7 +168,8 @@ def _record_migration(engine, tenant_schema: str, revision: str) -> None:
                 text(
                     "INSERT INTO public.schema_migration_history "
                     "(schema_name, migration_name, applied_by) "
-                    "VALUES (:schema, :revision, :applied_by)"
+                    "VALUES (:schema, :revision, :applied_by) "
+                    "ON CONFLICT (schema_name, migration_name) DO NOTHING"
                 ),
                 {
                     "schema": tenant_schema,

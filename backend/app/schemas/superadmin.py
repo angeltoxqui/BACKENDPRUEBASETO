@@ -1,6 +1,7 @@
 """Schemas Pydantic para SuperAdmin y autenticación."""
 
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -26,8 +27,7 @@ class SuperAdminLoginResp(BaseModel):
 class SuperAdminCreate(BaseModel):
     """Crear un nuevo superadmin (solo desde código/seed)."""
 
-    username: str = Field(..., min_length=3, max_length=100)
-    password: str = Field(..., min_length=8)
+    user_id: UUID
     email: EmailStr | None = None
 
 
@@ -35,7 +35,7 @@ class SuperAdminResp(BaseModel):
     """Response público de superadmin (sin password)."""
 
     id: int
-    username: str
+    user_id: UUID
     email: str | None = None
     is_active: bool
     created_at: datetime
@@ -46,8 +46,11 @@ class SuperAdminResp(BaseModel):
 class ProvisionStoreReq(BaseModel):
     """Payload para provisioning de tienda (RPC o fallback)."""
 
+    tenant_id: int = Field(..., ge=1)
     name: str = Field(..., min_length=1)
     plan: str = Field(..., min_length=1)
+    owner_user_id: UUID
+    admin_name: str | None = None
     owner_email: EmailStr | None = None
 
 

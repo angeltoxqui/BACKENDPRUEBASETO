@@ -16,10 +16,23 @@ def _is_placeholder(val: str) -> bool:
         return True
     if val.strip().startswith("<"):
         return True
+    if "${{" in val:
+        return True
     return False
 
 
-@pytest.mark.parametrize("env_var", ["DATABASE_URL", "MASTER_DATABASE_URL"])
+def _build_railway_public_url() -> str | None:
+    user = os.environ.get("PGUSER") or os.environ.get("POSTGRES_USER")
+    password = os.environ.get("PGPASSWORD") or os.environ.get("POSTGRES_PASSWORD")
+    host = os.environ.get("RAILWAY_TCP_PROXY_DOMAIN")
+    port = os.environ.get("RAILWAY_TCP_PROXY_PORT")
+    db = os.environ.get("PGDATABASE") or os.environ.get("POSTGRES_DB")
+    if not all([user, password, host, port, db]):
+        return None
+    return f"postgresql://{user}:{password}@{host}:{port}/{db}"
+
+
+@pytest.mark.parametrize("env_var", ["DATABASE_PUBLIC_URL", "MASTER_DATABASE_URL"])
 def test_db_connection_from_env(env_var):
     """Intentar conexión real a Postgres.
 
@@ -36,6 +49,16 @@ def test_db_connection_from_env(env_var):
     dsn = os.environ.get(env_var) or (
         getattr(settings, env_var, None) if settings else None
     )
+
+    if env_var == "DATABASE_PUBLIC_URL":
+        if not dsn or "${{" in dsn:
+            dsn = _build_railway_public_url()
+        if not dsn or _is_placeholder(dsn):
+            pytest.fail(
+                "DATABASE_PUBLIC_URL no resolvible. Configura PGUSER/PGPASSWORD/"
+                "RAILWAY_TCP_PROXY_DOMAIN/RAILWAY_TCP_PROXY_PORT/PGDATABASE."
+            )
+
     if not dsn or _is_placeholder(dsn):
         pytest.skip(f"{env_var} no configurada o es un placeholder; saltando test.")
 

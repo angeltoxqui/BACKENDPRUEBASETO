@@ -24,7 +24,7 @@ def _test_env():
     os.environ.setdefault("SECRET_KEY", "test-key")
     os.environ.setdefault("ALGORITHM", "HS256")
 
-    # SuperAdmin credentials for tests
+    # SuperAdmin credentials for tests (legacy). Supabase auth se usa en runtime.
     os.environ.setdefault("SUPER_ADMIN_USER", "testadmin")
     os.environ.setdefault("SUPER_ADMIN_PASSWORD", "testpass123")
 
@@ -170,23 +170,43 @@ def authed_client(client):
 
 
 @pytest.fixture()
-def superadmin_token(client):
-    """Get a valid superadmin JWT token for authenticated requests."""
-    resp = client.post(
-        "/api/v1/superadmin/auth/login",
-        json={
-            "username": "testadmin",
-            "password": "testpass123",  # pragma: allowlist secret
-        },
-    )
-    assert resp.status_code == 200, f"SuperAdmin login failed: {resp.text}"
-    return resp.json()["access_token"]
+def superadmin_claims():
+    return {
+        "sub": "11111111-1111-1111-1111-111111111111",
+        "email": "superadmin@example.com",
+    }
 
 
 @pytest.fixture()
-def auth_headers(superadmin_token):
-    """Headers with Authorization Bearer token."""
-    return {"Authorization": f"Bearer {superadmin_token}"}
+def superadmin_client(client, master_db_session, superadmin_claims):
+    """TestClient autenticado como superadmin (Supabase JWT claims)."""
+
+    from app.core.security.deps import get_current_user
+    from app.models.superadmin import SuperAdmin
+    from main import app
+
+    existing = (
+        master_db_session.query(SuperAdmin)
+        .filter(SuperAdmin.user_id == superadmin_claims["sub"])
+        .first()
+    )
+    if not existing:
+        admin = SuperAdmin(
+            user_id=superadmin_claims["sub"],
+            email=superadmin_claims.get("email"),
+            is_active=True,
+        )
+        master_db_session.add(admin)
+        master_db_session.commit()
+
+    def override_get_current_user():
+        return superadmin_claims
+
+    app.dependency_overrides[get_current_user] = override_get_current_user
+    try:
+        yield client
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
 
 
 def pytest_ignore_collect(collection_path, config):
