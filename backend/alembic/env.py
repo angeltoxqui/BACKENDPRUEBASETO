@@ -4,7 +4,7 @@ import sys
 from logging.config import fileConfig
 
 from alembic import context  # type: ignore[attr-defined]
-from sqlalchemy import engine_from_config, pool, text
+from sqlalchemy import create_engine, text
 
 # make app importable
 project_root = os.path.dirname(os.path.dirname(__file__))
@@ -38,7 +38,13 @@ db_url = (
     or os.getenv("DATABASE_URL")
     or "sqlite:///./master.db"
 )
-config.set_main_option("sqlalchemy.url", db_url)
+
+# Avoid calling `config.set_main_option` which writes into alembic.ini's
+# ConfigParser and can raise interpolation errors when the URL contains
+# percent-encoded sequences (e.g. '%3F'). Instead keep the resolved URL
+# in a local variable and use it directly when creating the SQLAlchemy
+# engine or configuring offline migrations.
+resolved_alchemy_url = db_url
 
 
 _TENANT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -69,7 +75,8 @@ def _set_search_path(connection, tenant_schema: str) -> None:
 
 
 def run_migrations_offline():
-    url = config.get_main_option("sqlalchemy.url")
+    # Use the resolved URL (from env) to avoid parser interpolation issues.
+    url = resolved_alchemy_url
     tenant_schema = _get_tenant_schema()
     context.configure(
         url=url,
@@ -84,11 +91,9 @@ def run_migrations_offline():
 
 
 def run_migrations_online():
-    connectable = engine_from_config(
-        config.get_section(config.config_ini_section),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
+    # Create engine directly from the resolved URL to avoid writing into
+    # alembic.ini via ConfigParser and triggering interpolation errors.
+    connectable = create_engine(resolved_alchemy_url)
 
     tenant_schema = _get_tenant_schema()
 

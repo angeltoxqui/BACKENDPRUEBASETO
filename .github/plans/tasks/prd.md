@@ -52,12 +52,12 @@ Este documento describe el uso de PBIs (Product Backlog Items) para organizar tr
 - `PBI-0007` (COMPLETED): Configurar Alembic para migraciones por schema (`.github/plans/tasks/PBI-0007-alembic-schema-migrations.md`).
 - `PBI-0009` (Proposed): Preparar despliegue a producción - Epic (`.github/plans/tasks/PBI-0009-prod-readiness-epic.md`).
 - `PBI-0010` (Proposed): Preparar para subir a producción (`.github/plans/tasks/PBI-0010-prepare-prod-deploy.md`).
-- `PBI-0011` (Proposed): Verificar DB Supabase y Cloud SQL construidas correctamente (`.github/plans/tasks/PBI-0011-verify-supabase-cloudsql-structure.md`).
+ - `PBI-0011` (Proposed): Verificar DB Supabase y despliegue en Railway (Cloud SQL fallback) (`.github/plans/tasks/PBI-0011-verify-supabase-cloudsql-structure.md`).
 - `PBI-0012` (Proposed): Crear instructivo de acceso a endpoints para el frontend (`.github/plans/tasks/PBI-0012-docs-frontend-endpoints.md`).
 - `PBI-0013` (Proposed): Verificar DB y APIs con Supabase CLI (`.github/plans/tasks/PBI-0013-verify-with-supabase-cli.md`).
 - `PBI-0014` (Proposed): Verificar con gcloud CLI y organizar DB para producción (`.github/plans/tasks/PBI-0014-verify-gcloud-cli-and-organize.md`).
-- `PBI-0015` (Proposed): Incluir skills para el manejo de Cloud SQL (`.github/plans/tasks/PBI-0015-cloud-sql-skills.md`).
-- `PBI-0016` (Proposed): Buscar un MCP para ayuda con Cloud SQL (`.github/plans/tasks/PBI-0016-find-mcp-for-cloudsql.md`).
+ - `PBI-0015` (Proposed): Incluir skills para despliegue con Railway y tareas de conexión (`.github/plans/tasks/PBI-0015-cloud-sql-skills.md`).
+ - `PBI-0016` (Proposed): Evaluar soporte MCP para Railway/DB deploys (migración y CI) (`.github/plans/tasks/PBI-0016-find-mcp-for-cloudsql.md`).
 
 ### PBI urgente: tests
 

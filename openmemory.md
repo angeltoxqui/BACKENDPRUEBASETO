@@ -92,6 +92,28 @@ Estas PBIs están en `.github/plans/tasks/` y referenciadas en `PRD` para la pr�
 - **Uso recomendado:** ejecutar el script con variables `MASTER_DATABASE_URL` o `DATABASE_URL` configuradas; no imprime secretos en stdout.
 
 
+## Recent Actions — 2026-01-18 (Cloud SQL migration runner)
+
+- **Nuevo script Cloud SQL:** Se añadió `backend/scripts/apply_migrations_cloudsql.py`. Es una versión enfocada a Cloud SQL que:
+	- Resuelve la `MASTER_DATABASE_URL` en este orden: `MASTER_DATABASE_URL` (si no es placeholder) → `DATABASE_URL` → construir DSN desde variables `GCLOUD_*` (`GCLOUD_POSTGRESSQL_INSTANCE_USER`, `GCLOUD_POSTGRESSQL_INSTANCE_PASSWORD`, `GCLOUD_POSTGRESSQL_INSTANCE_PUBLIC_IP`/`OUT_IP`, `GCLOUD_POSTGRESSQL_INSTANCE_PORT`, `GCLOUD_POSTGRES_DB`).
+	- Ejecuta `alembic upgrade head` para `public` y luego por cada schema listado en `public.tenants`.
+	- Registra el `revision` aplicado en `public.schema_migration_history`.
+
+- **Eliminado script antiguo:** Se eliminó `backend/scripts/apply_migrations_per_schema.py` para evitar ambigüedades — el nuevo script `apply_migrations_cloudsql.py` sustituye su función para entornos Cloud SQL.
+
+- **Parche en Alembic env:** `backend/alembic/env.py` fue modificado para evitar que `alembic.Config` intente escribir la URL en su `ConfigParser` (lo que provocaba un `ValueError` cuando la contraseña estaba URL‑encoded y contenía `%`). Ahora `env.py` usa la URL resuelta directamente (`resolved_alchemy_url`) y crea el engine con `create_engine(...)` para migraciones online; en modo offline usa la URL resuelta en `context.configure`.
+
+- **Nota sobre caracteres especiales en password:** las contraseñas con caracteres especiales deben codificarse para la URL (p.ej. `?` → `%3F`). El problema anterior no era PostgreSQL 17 sino la interpolación de `%` por `configparser`. El parche evita ese fallo.
+
+- **Cómo ejecutar (PowerShell ejemplo):** exportar las variables GCLOUD o dejar `.env` con las `GCLOUD_*` y ejecutar:
+
+	```powershell
+	uv run backend\scripts\apply_migrations_cloudsql.py
+	```
+
+- **Estado:** cambios aplicados en la rama `feature-supabase`. Recomendado: ejecutar primero en staging, verificar `public.schema_migration_history` y revisar `alembic_version` en cada schema.
+
+
 
 ## Arquitectura (alto nivel)
 - **Entry point**: `backend/main.py` crea la app FastAPI, registra middleware y monta routers bajo `/api/v1`.
@@ -376,6 +398,34 @@ Estas PBIs están en `.github/plans/tasks/` y referenciadas en `PRD` para la pr�
 
 	 - Confirmado: `docker-compose.yml` contiene la declaración de volumen nombrado `pgdata:` en la sección `volumes` y la referencia `- pgdata:/var/lib/postgresql/data` en el servicio `db_local`.
 	 - Esta entrada se añadió al OpenMemory para dejar constancia del cambio de infraestructura local y su motivación (persistencia y evitar volúmenes anónimos).
+
+
+	## Recent Actions — 2026-01-19 (SQLAlchemy 2.0 compatibility fixes)
+
+	- **Resumen:** Se corrigieron llamadas incompatibles con SQLAlchemy 2.0 en el script `backend/scripts/apply_migrations_cloudsql.py`.
+
+	- **Qué se cambió:**
+		- `_fetch_tenants(engine)`: reemplazada la llamada a `engine.execute(...)` por un contexto de conexión `with engine.connect() as conn:` y `conn.execute(text(...))`, recogiendo `rows = result.fetchall()` y retornando la lista de esquemas como antes.
+		- `_read_tenant_revision(engine, tenant_schema)`: la lectura del `alembic_version` se realiza ahora usando `with engine.connect() as conn:` y `conn.execute(text(...)).fetchone()`, manteniendo el comportamiento de fallback a `"unknown"` en excepciones.
+		- `_record_migration(engine, tenant_schema, revision)`: el `INSERT` a `public.schema_migration_history` se ejecuta ahora dentro de un contexto transaccional `with engine.begin() as conn:` y `conn.execute(text(...), params)`, asegurando commit automático y compatibilidad con SQLAlchemy 2.x.
+
+	- **Por qué se hizo:** SQLAlchemy 2.0 eliminó el método de conveniencia `Engine.execute(...)`. El patrón correcto en 2.x es abrir una conexión (`engine.connect()`) o una transacción (`engine.begin()`) y ejecutar sobre la conexión. Estas correcciones evitan errores en tiempo de ejecución y aseguran que los `INSERT` se confirmen correctamente.
+
+	- **Archivos modificados:**
+		- `backend/scripts/apply_migrations_cloudsql.py` (parche aplicado: reemplazo de `engine.execute` por `engine.connect()` / `engine.begin()`).
+
+	- **Impacto / verificación:**
+		- Comportamiento funcional preservado: listado de tenants, lectura de revision y registro en `public.schema_migration_history` mantienen la lógica previa.
+		- Recomendado correr tests de migración o ejecutar el script en staging para validar `public.schema_migration_history` y las tablas `alembic_version` por schema.
+
+	- **Comando sugerido para validación local:**
+
+		```powershell
+		uv run backend\scripts\apply_migrations_cloudsql.py
+		```
+
+	- **Seguridad / notas:** No se almacenaron ni expusieron secretos en esta modificación. La entrada se registra como `project fact` en `openmemory.md` para trazabilidad.
+
 
 	 ## Project Snapshot (16 de enero de 2026)
 
@@ -686,13 +736,50 @@ Nota: este test deja el archivo en el bucket por petición del usuario; asegúra
 
 Acción: al cerrar PBIs, añadir aquí la referencia al PR y resumen de verificación.
 
+- Referencia de decisión de despliegue: [docs/deployment_decision_railway.md](docs/deployment_decision_railway.md)
+
+- **Nota (2026-01-19):** la convención aplicada para variables de prueba en el repositorio es el prefijo `TEST_` (UPPERCASE). El archivo activo `[.env](.env)` contiene variables como `TEST_SUPER_ADMIN_USER`, `TEST_POSTGRES_PASSWORD`, etc. Se actualizó `.env.example` para reflejar `TEST_` como convención de facto para las variables de test.
+
 ## Skill: Supabase Skill (2026-01-18)
 
 - **Propósito:** Documenta flujos operativos y guardrails para trabajar con Supabase desde este repositorio (CLI y acciones programáticas). Incluye `supabase link`, `db pull`, creación de migraciones, `db push`, y comprobaciones JWKS.
 - **Ubicación de la guía operativa:** `.github/skills/supabase-skill/SKILL.md` — contiene comandos, pasos de provisión (RPC `public.create_store_tenant(...)`), notas de compatibilidad PostgreSQL y recomendaciones de seguridad (no commitear `service_role` key).
 - **Nota:** Usar CI/secret manager para aplicar migraciones remotas; para inspección local preferir `supabase db pull` y revisar diffs antes de `db push`.
 
+
 Acción: revisar la `SKILL.md` y adaptar comandos si tu flujo de deploy usa otra carpeta de migraciones.
+
+
+## Decision — Deployment Target: Railway (2026-01-19)
+
+- **Resumen de decisión:** Adoptar Railway como target de despliegue recomendado para el backend. Railway será el target primario para despliegues y para ejecutar migraciones en CI/CD mediante `railway` CLI o su MCP. La integración existente con Cloud SQL y los scripts relacionados se mantienen como *fallback* para despliegues en GCP o entornos que lo requieran.
+
+- **Documentación y seguimiento:**
+	- Se creó `docs/deployment_decision_railway.md` y queda referenciada desde esta memoria.
+	- `.env.example` fue actualizado para mostrar variables relacionadas con Railway (`RAILWAY_API_KEY`, `RAILWAY_PROJECT_ID`, `RAILWAY_ENV`, `RAILWAY_SERVICE_NAME`, `RAILWAY_DATABASE_URL`) y la convención de variables de test `TEST_` (UPPERCASE).
+
+- **Política de configuración / seguridad:**
+	- NO modificar ni versionar el archivo personal ` .env` del desarrollador en el repositorio. Los archivos `.env` pueden contener secretos y deben permanecer locales; la plantilla de referencia es `.env.example`.
+	- Las claves sensibles (`SUPABASE_SERVICE_ROLE_KEY`, `RAILWAY_API_KEY`, `MASTER_DATABASE_URL`) deben almacenarse en el gestor de secretos del CI (GitHub Secrets, Railway Secrets) y no en la memoria o en commits.
+
+- **Convención de tests:**
+	- Todas las variables únicas para pruebas deben comenzar con `TEST_` (mayúsculas). Esto evita que valores de pruebas se filtren a entornos staging/production.
+
+- **Acciones operativas recomendadas:**
+	1. Añadir un workflow de GitHub Actions que use `RAILWAY_API_KEY` desde Secrets para ejecutar `railway` CLI y aplicar migraciones (p. ej. `railway run alembic upgrade head`).
+	2. Adaptar scripts de migración (`manage.py`, `backend/scripts/*`) para priorizar `RAILWAY_DATABASE_URL` si existe, y caer a Cloud SQL solo cuando `GCLOUD_SQL_USE_CONNECTOR=true`.
+	3. Validar en un proyecto Railway de staging el flujo de provisioning y migraciones, verificar `public.schema_migration_history` y el aislamiento por schema.
+
+- **Registro:** Esta entrada documenta la decisión y la política explícita de no tocar `.env` del desarrollador local. Mantener esta sección actualizada si cambia la estrategia de despliegue.
+
+## PBIs removidos (2026-01-19)
+
+- Se eliminaron los PBIs relacionados exclusivamente con Cloud SQL que quedaron obsoletos tras elegir Railway como target principal:
+	- `PBI-0015` — Cloud SQL skills (eliminado)
+	- `PBI-0016` — Find MCP for Cloud SQL (eliminado)
+
+- Motivo: la estrategia actual prioriza Railway y mantiene Cloud SQL solo como fallback; las tareas operativas y de skills específicas para Cloud SQL se archivarán en la carpeta `docs/` si se requieren en el futuro.
+
 
 
 
