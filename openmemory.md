@@ -780,6 +780,8 @@ Acción: revisar la `SKILL.md` y adaptar comandos si tu flujo de deploy usa otra
 
 - Motivo: la estrategia actual prioriza Railway y mantiene Cloud SQL solo como fallback; las tareas operativas y de skills específicas para Cloud SQL se archivarán en la carpeta `docs/` si se requieren en el futuro.
 
+- Archivo de respaldo: `docs/archived-pbis/cloudsql-pbis-archive.md` (resumen y referencias a `sql/provisioning/`, `backend/scripts/apply_migrations_cloudsql.py` y `backend/app/utils/cloudsql.py`).
+
 
 
 

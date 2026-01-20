@@ -39,25 +39,19 @@ Este documento describe el uso de PBIs (Product Backlog Items) para organizar tr
 ## Current PBIs
 
 - `PBI-0001` (COMPLETED): Verificar database y compatibilidad de scripts de inicialización con Postgres local (PG15/PG17). Ver: `.github/plans/tasks/PBI-0001-verificar-database.md`.
-- `PBI-0002`: Implementar JWKSManager y dependencias de seguridad (`.github/plans/tasks/PBI-0002-implement-jwks-security.md`).
-- `PBI-0003`: Implementar TenantMiddleware y asegurar `search_path` (`.github/plans/tasks/PBI-0003-tenant-middleware-searchpath.md`).
- - `PBI-0002` (COMPLETED): Implementar JWKSManager y dependencias de seguridad (`.github/plans/tasks/PBI-0002-implement-jwks-security.md`).
- - `PBI-0003` (COMPLETED): Implementar TenantMiddleware y asegurar `search_path` (`.github/plans/tasks/PBI-0003-tenant-middleware-searchpath.md`).
-- `PBI-0004`: Endpoint provisioning `/api/super-admin/stores` (`.github/plans/tasks/PBI-0004-provisioning-endpoint.md`).
- - `PBI-0004` (COMPLETED): Endpoint provisioning `/api/super-admin/stores` (`.github/plans/tasks/PBI-0004-provisioning-endpoint.md`).
-- `PBI-0005`: QR generation + Employee login (`.github/plans/tasks/PBI-0005-qr-employee-login.md`).
- - `PBI-0005`: QR generation + Employee login (`.github/plans/tasks/PBI-0005-qr-employee-login.md`).
-	- **Estado (2026-01-18):** Unit test para subida de QR (BytesIO) añadido y pasado localmente usando mock de Supabase. La generación de QR y la normalización de `BytesIO` a `bytes` están implementadas en `backend/app/services/qr.py`. El endpoint `POST /api/auth/login-qr` sigue pendiente (implementación e integración).
-- `PBI-0006`: Refactor routers y skeleton para Core APIs (`.github/plans/tasks/PBI-0006-refactor-routers-core-apis.md`).
-- `PBI-0007` (COMPLETED): Configurar Alembic para migraciones por schema (`.github/plans/tasks/PBI-0007-alembic-schema-migrations.md`).
-- `PBI-0009` (Proposed): Preparar despliegue a producción - Epic (`.github/plans/tasks/PBI-0009-prod-readiness-epic.md`).
-- `PBI-0010` (Proposed): Preparar para subir a producción (`.github/plans/tasks/PBI-0010-prepare-prod-deploy.md`).
- - `PBI-0011` (Proposed): Verificar DB Supabase y despliegue en Railway (Cloud SQL fallback) (`.github/plans/tasks/PBI-0011-verify-supabase-cloudsql-structure.md`).
-- `PBI-0012` (Proposed): Crear instructivo de acceso a endpoints para el frontend (`.github/plans/tasks/PBI-0012-docs-frontend-endpoints.md`).
-- `PBI-0013` (Proposed): Verificar DB y APIs con Supabase CLI (`.github/plans/tasks/PBI-0013-verify-with-supabase-cli.md`).
-- `PBI-0014` (Proposed): Verificar con gcloud CLI y organizar DB para producción (`.github/plans/tasks/PBI-0014-verify-gcloud-cli-and-organize.md`).
- - `PBI-0015` (Proposed): Incluir skills para despliegue con Railway y tareas de conexión (`.github/plans/tasks/PBI-0015-cloud-sql-skills.md`).
- - `PBI-0016` (Proposed): Evaluar soporte MCP para Railway/DB deploys (migración y CI) (`.github/plans/tasks/PBI-0016-find-mcp-for-cloudsql.md`).
+- `PBI-0002` (COMPLETED): Implementar JWKSManager y dependencias de seguridad. See: `.github/plans/tasks/PBI-0002-implement-jwks-security.md`.
+- `PBI-0003` (COMPLETED): Implementar TenantMiddleware y asegurar `search_path`. See: `.github/plans/tasks/PBI-0003-tenant-middleware-searchpath.md`.
+- `PBI-0004` (COMPLETED): Endpoint provisioning `/api/super-admin/stores`. See: `.github/plans/tasks/PBI-0004-provisioning-endpoint.md`.
+- `PBI-0005` (Proposed): QR generation + Employee login (unit test for upload added; endpoint `POST /api/auth/login-qr` pending). See: `.github/plans/tasks/PBI-0005-qr-employee-login.md`.
+- `PBI-0006` (Proposed): Refactor routers and skeleton for Core APIs. See: `.github/plans/tasks/PBI-0006-refactor-routers-core-apis.md`.
+- `PBI-0007` (COMPLETED): Configurar Alembic para migraciones por schema. See: `.github/plans/tasks/PBI-0007-alembic-schema-migrations.md`.
+- `PBI-0008` (Proposed): Corregir la colección de tests y asegurar `uv run manage.py test-all` pasa en local y CI. See: `.github/plans/tasks/PBI-0008-fix-tests-collection.md`.
+- `PBI-0009` (Proposed): Preparar despliegue a producción - Epic. See: `.github/plans/tasks/PBI-0009-prod-readiness-epic.md`.
+- `PBI-0010` (Proposed): Preparar para subir a producción. See: `.github/plans/tasks/PBI-0010-prepare-prod-deploy.md`.
+- `PBI-0011` (Proposed): Verificar DB Supabase y despliegue en Railway (Cloud SQL fallback). See: `.github/plans/tasks/PBI-0011-verify-supabase-cloudsql-structure.md`.
+- `PBI-0012` (Proposed): Crear instructivo de acceso a endpoints para el frontend. See: `.github/plans/tasks/PBI-0012-docs-frontend-endpoints.md`.
+- `PBI-0013` (Proposed): Verificar DB y APIs con Supabase CLI. See: `.github/plans/tasks/PBI-0013-verify-with-supabase-cli.md`.
+- `PBI-0014` (Proposed): Verificar con gcloud CLI y organizar DB para producción. See: `.github/plans/tasks/PBI-0014-verify-gcloud-cli-and-organize.md`.
 
 ### PBI urgente: tests
 
