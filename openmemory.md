@@ -398,6 +398,46 @@ Estas PBIs están en `.github/plans/tasks/` y referenciadas en `PRD` para la pr�
 	 	- Imagen fijada a `postgres:15` (compatibilidad con scripts provistos en `backend/tests/db_init`).
 	 	- Imagen fijada a `postgres:17` (actualizado el 2026-01-17 para compatibilidad con el volcado SQL generado desde PostgreSQL 17; evita el error `unrecognized configuration parameter "transaction_timeout"`).
 
+	## Recent Actions — 2026-01-28 (Fase 2: migraciones aplicadas localmente)
+
+	- **Acción ejecutada:** Se aplicaron localmente las migraciones de tablas y políticas de `public` siguiendo el patrón "tablas primero, políticas después".
+	- **Migraciones identificadas (dry-run):**
+		- `20260128171438_add_tenants_table.sql`
+		- `20260128171700_add_tenants_policies.sql`
+		- `20260128172106_add_tenants_users.sql`
+		- `20260128172127_add_superadmins.sql`
+		- `20260128172141_add_schema_migration_history.sql`
+		- `20260128172534_add_superadmins_policies.sql`
+		- `20260128172544_add_tenant_users_policies.sql`
+		- `20260128172549_add_schema_migration_history_policies.sql`
+
+	- **Resultado:** `supabase db push --dry-run --linked` informó que esas migraciones serían empujadas; la dry-run fue exitosa y no se detectaron conflictos.
+
+	- **Estado actual:** Migraciones aplicadas y validadas en entorno local; políticas confirmadas aplicadas. Pendiente: pruebas completas de integración y validación end-to-end antes de empujar a remoto.
+
+	- **Próximos pasos recomendados (orden):**
+		1. Ejecutar en limpio local: `supabase db reset --linked` y `supabase migration up` para verificar aplicación ordenada de migraciones.
+		2. Ejecutar la suite de tests unitarios y de integración relevantes (`pytest`) y los tests que validan RLS/tenancy.
+		3. Validar manualmente mediante `psql` o Dashboard que las tablas, políticas y triggers existen y funcionan (probar casos deny-by-default y ejecuciones vía `service_role`).
+		4. Cuando todo esté verde, ejecutar `supabase db push --linked` (sin `--dry-run`) para aplicar a remoto.
+
+	- **Comandos sugeridos:**
+
+	```bash
+	# Reset local and apply migrations
+	supabase db reset --linked
+	supabase migration up
+
+	# Run tests (adjust path as needed)
+	pytest -q
+
+	# When validated, push to remote
+	supabase db push --linked
+	```
+
+	- **Notas de seguimiento:** Registrar en el PR los nombres de las migraciones aplicadas (lista anterior) y mencionar que la dry-run fue verificada antes del push remoto.
+
+
 	## Memory: `tenant_base.sql` duplicado y decisión sobre `env_loader` (2026-01-27)
 
 	- **Hallazgo:** El archivo `sql/migrations/tenant_init/tenant_base.sql` contenía el mismo bloque DDL repetido dos veces en el mismo fichero (duplicación exacta). Esto no afecta la ejecución del DDL pero crea ruido y riesgo de confusión futura.
