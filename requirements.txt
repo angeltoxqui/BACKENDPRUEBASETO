@@ -27,7 +27,9 @@ bandit
 detect-secrets
 
 # Added for QR feature and Supabase integration
-supabase>=1.0
+supabase==2.27.2
+supabase-auth==2.27.2
+supabase-functions==2.27.2
 qrcode>=7.3
 Pillow>=10.0
 fastapi>=0.95

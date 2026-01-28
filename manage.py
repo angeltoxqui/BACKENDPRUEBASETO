@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from collections.abc import Iterable
 
+# TODO: revisar el motivo para llamar a pydantic aquí
 try:
     from pydantic import BaseModel, ValidationError
 except Exception:  # pragma: no cover - pydantic optional for the check
@@ -18,6 +19,7 @@ except Exception:  # pragma: no cover - pydantic optional for the check
 REPO_ROOT = Path(__file__).resolve().parent
 
 
+#   TODO: Para qu
 def _add_backend_to_path() -> None:
     backend_dir = REPO_ROOT / "backend"
     if str(backend_dir) not in sys.path:
@@ -32,6 +34,7 @@ def _is_port_open(host: str, port: int, timeout_s: float = 0.2) -> bool:
         return False
 
 
+# TODO: Verificar como agregaremos el frontend y lo lamaremos desde aquí.
 def cmd_imports(_: argparse.Namespace) -> int:
     _add_backend_to_path()
 

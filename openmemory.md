@@ -2,9 +2,42 @@
 # OpenMemory — backend-setoi (SETOI)
 
 ## Overview
+- En openmemory/ encuetras las sesiones anteriores para tener en cuenta el proceso que se ha seguido. Si se hace una memoria de sesion debe quedar registrada en esta carpeta.
 - Repo backend-only para SETOI (FastAPI + SQLAlchemy 2.x + Pydantic v2) orientado a Supabase.
 - Objetivo arquitectónico: multi‑tenant **schema-per-tenant** (p. ej. `tenant_000001`) con *switching* por request via `search_path`.
 - Auth: JWT de Supabase (RS256/ES256) validado con JWKS (no secretos HS256 en producción).
+
+## Plan Decision — Schema‑per‑tenant + Edge Functions
+
+- **Decisión (registrada):** Usar **schema‑per‑tenant en la misma base de datos de Supabase**, resolviendo tenant por `search_path` en las sesiones, y exponer/ejecutar lógica mediante **RPCs + Supabase Edge Functions** cuando corresponda. Esta decisión unifica datos por tenant en la misma instancia Postgres gestionada por Supabase y permite delegar CRUD simple a PostgREST/RPC o Edge Functions según convenga.
+
+- **Resumen técnico:**
+	- Mantener `public` para metadata global (`public.tenants`, `public.superadmins`, `public.tenant_users`, `public.schema_migration_history`).
+	- Crear/usar schemas `tenant_######` para datos de cada tienda. El backend aplicará `SET LOCAL search_path = '<tenant_schema>,public'` por request/session.
+	- Implementar RLS y policies en las tablas críticas dentro de cada schema cuando aplique; usar funciones RPC `SECURITY DEFINER` para operaciones que requieran privilegios controlados.
+	- Implementar Edge Functions como proxy/RPC invokers para casos donde el frontend necesite endpoints HTTP que actúen dentro del contexto del tenant (ej: login por QR, webhooks, operaciones ligeras), manteniendo la lógica compleja y migraciones en FastAPI/Alembic.
+
+- **Consecuencias operativas inmediatas:**
+	- `postgrest` gestionado por Supabase expone `public` por defecto; para exponer recursos tenant al frontend se deberán usar:
+		1. Backend FastAPI (con `search_path`) para endpoints complejos, o
+		2. Edge Functions que invoquen RPCs/SQL en el contexto del schema, o
+		3. RPCs `public.*` que internamente apliquen `SET LOCAL search_path` y retornen datos JSON.
+	- Documentación automática en Supabase seguirá centrada en `public`; se deberá mantener un pequeño contrato/API documentado (OpenAPI o README) para los endpoints tenant‑scoped (Edge Functions / RPCs).
+
+- **Siguientes pasos (ya en TODO list):**
+	1. Implementar y registrar `TenantMiddleware` que resuelva `tenant_schema` por Host o claim y lo ponga en `request.state`.
+	2. Ajustar `get_db()` para ejecutar `SET LOCAL search_path` cuando `tenant_schema` exista.
+	3. Añadir migraciones RLS template (Alembic) para aplicar políticas por tabla tenant.
+	4. Crear Edge Function proxy + RPCs en DB para endpoints CRUD expuestos al frontend.
+
+Se registró esta decisión aquí según el flujo OpenMemory: actualizar `openmemory.md` antes de guardar memorias adicionales.
+
+### Plan registrado — Supabase CLI Improvement Plan (2026-01-27)
+
+- **Archivo añadido:** `.github/plans/supabase-cli-improvement-plan.md`
+- **Resumen:** Plan para integrar `supabase` CLI en el flujo de desarrollo local, añadir plantillas RLS por schema, crear scripts de migración por tenant, ejemplos de Edge Functions y pasos para adaptar backend y tests.
+- **Acción realizada:** El archivo de plan fue creado en el repositorio y este `openmemory.md` se actualizó para reflejarlo. Los siguientes pasos (migraciones RLS, implementación de middleware, Edge Functions, y adaptación de tests/CI) están en la lista TODO del proyecto.
+
 
 ## Memory: Project Facts (2026-01-18)
 
@@ -364,6 +397,31 @@ Estas PBIs están en `.github/plans/tasks/` y referenciadas en `PRD` para la pr�
 	 	- Montaje de scripts de inicialización: `./backend/tests/db_init` → `/docker-entrypoint-initdb.d:ro` (los scripts se ejecutan al crear el contenedor si la DB está vacía).
 	 	- Imagen fijada a `postgres:15` (compatibilidad con scripts provistos en `backend/tests/db_init`).
 	 	- Imagen fijada a `postgres:17` (actualizado el 2026-01-17 para compatibilidad con el volcado SQL generado desde PostgreSQL 17; evita el error `unrecognized configuration parameter "transaction_timeout"`).
+
+	## Memory: `tenant_base.sql` duplicado y decisión sobre `env_loader` (2026-01-27)
+
+	- **Hallazgo:** El archivo `sql/migrations/tenant_init/tenant_base.sql` contenía el mismo bloque DDL repetido dos veces en el mismo fichero (duplicación exacta). Esto no afecta la ejecución del DDL pero crea ruido y riesgo de confusión futura.
+
+	- **Versión usable:** Usar la versión canónica única del DDL (cualquiera de los bloques, ya que son idénticos). Recomendación operativa: mantener una sola copia del DDL en `sql/migrations/tenant_init/tenant_base.sql` y eliminar la duplicación para evitar inconsistencias en revisiones futuras. Si se necesita una variante, generarla como archivo separado con nombre descriptivo.
+
+	- **Motivo:** La duplicación es probablemente resultado de ediciones durante sesiones de integración; consolidarla mejora trazabilidad de cambios y evita conflictos cuando se aplican parches o se generan diffs para migraciones por esquema.
+
+	- **Decisión tomada ahora:** He registrado esta observación en `openmemory.md`. Operación recomendada: un PR que elimine la copia duplicada del fichero manteniendo el contenido actual como la única fuente de verdad.
+
+	- **Env loader vs `get_settings()` (decisión y guía):**
+		- `backend/app/core/env_loader.py` se agregó como utilidad para scripts y herramientas CLI (p.ej. `scripts/create_tenant_schema.py`) que deben poder cargar un `.env.local` sin depender de la app FastAPI en ejecución.
+		- Razonamiento: las utilidades/CLI necesitan una forma simple y explícita de cargar variables desde un archivo `.env` durante ejecuciones ad-hoc (scripts, CI, entornos dev) sin instanciar `Settings` de Pydantic en import-time.
+		- Para el código de la aplicación FastAPI (routers, dependencias y runtime) **NO** se debe sustituir `get_settings()` por el env loader. En el app utilizamos `get_settings()` (Pydantic `Settings`) por estas razones:
+			- Validación de tipos y valores, defaults centralizados y saneamiento.
+			- Carga controlada y cacheada (`get_settings()` suele estar implementado con caching/lazy-loading).
+			- Evita problemas de import-time que causan `ValidationError` durante `pytest` collection.
+		- Regla práctica:
+			- Scripts/CLI/tests: usar `env_loader.load_env_file(path)` para poblar `os.environ` con `.env.local` antes de instanciar conexiones o llamar a utilidades que dependen de `os.environ`.
+			- FastAPI runtime: usar `get_settings()` en dependencias y handlers, preferir no instanciar `Settings` a nivel módulo (usar lazy `get_settings()` dentro de funciones/dependencias).
+
+	- **Seguridad / secretos:** Nunca escribir claves secretas (ej. `SUPABASE_SERVICE_ROLE_KEY`) en la memoria. Documentar su presencia en `.env.example` como placeholder y mantener secretos fuera del repositorio.
+
+	-- Metadata: memory_type: ["project_info","implementation"]
 
 	 - **Motivación / impacto:**
 	 	- Persistencia: el volumen `pgdata` previene pérdida de datos entre reinicios y evita volúmenes anónimos.
