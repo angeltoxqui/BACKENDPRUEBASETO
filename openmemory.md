@@ -415,6 +415,16 @@ Estas PBIs están en `.github/plans/tasks/` y referenciadas en `PRD` para la pr�
 
 	- **Estado actual:** Migraciones aplicadas y validadas en entorno local; políticas confirmadas aplicadas. Pendiente: pruebas completas de integración y validación end-to-end antes de empujar a remoto.
 
+	- **Verificación de política (28 Ene 2026):**
+		- Política verificada: `public.tenants` → `tenants_deny_all`
+		- Tabla resultante de la verificación:
+
+			| schemaname | tablename | policyname       | permissive | roles                | cmd | qual  | with_check |
+			| ---------- | --------- | ---------------- | ---------- | -------------------- | --- | ----- | ---------- |
+			| public     | tenants   | tenants_deny_all | PERMISSIVE | {anon,authenticated} | ALL | false | false      |
+
+		- Observación: la prueba fue exitosa; la política está aplicada y cumple el objetivo deny-by-default para accesos `anon` y `authenticated`.
+
 	- **Próximos pasos recomendados (orden):**
 		1. Ejecutar en limpio local: `supabase db reset --linked` y `supabase migration up` para verificar aplicación ordenada de migraciones.
 		2. Ejecutar la suite de tests unitarios y de integración relevantes (`pytest`) y los tests que validan RLS/tenancy.

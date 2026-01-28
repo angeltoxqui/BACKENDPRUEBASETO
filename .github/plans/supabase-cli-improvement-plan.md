@@ -123,6 +123,13 @@ Fase 2 — Preparación Completa de Base de Datos + Edge Functions
 **Actualización (28 Ene 2026):**
 - Estado: todas las tablas (`tenants`, `superadmins`, `tenant_users`, `schema_migration_history`) y sus políticas asociadas fueron migradas y validadas localmente.
 - Observaciones: Las migraciones se aplicaron siguiendo el patrón "tabla primero, política después"; no se detectaron errores en los logs locales. Las siguientes fases pueden continuar (helper functions, triggers, RPCs, Edge Functions, tests de integración y push remoto).
+ - Verificación adicional: la política `tenants_deny_all` en `public.tenants` fue inspeccionada y el resultado de prueba muestra:
+
+  | schemaname | tablename | policyname       | permissive | roles                | cmd | qual  | with_check |
+  | ---------- | --------- | ---------------- | ---------- | -------------------- | --- | ----- | ---------- |
+  | public     | tenants   | tenants_deny_all | PERMISSIVE | {anon,authenticated} | ALL | false | false      |
+
+  - Resultado: Prueba exitosa — la política `tenants_deny_all` está aplicada y opera en modo deny-by-default para `anon` y `authenticated`.
 
 
 ### 2.2 — Funciones Auxiliares (Triggers de Integridad)
