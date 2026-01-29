@@ -1033,6 +1033,38 @@ pytest backend/tests/unit/test_db_connections.py -q
 	- `DeprecationError` o fallo por `engine.execute()` removido en SQLAlchemy 2.x: algunos scripts usaban `engine.execute(...)` directamente; la API moderna requiere abrir una conexión `with engine.connect() as conn:` y usar `conn.execute(text(...))`. Si no se actualiza, la suite de tests (o ejecución de scripts de migración) puede romperse en tiempo de ejecución.
 	- Tests que construyen DSN con contraseña cruda pueden fallar al parsear la URL si la contraseña contiene `@`, `:` o caracteres especiales; ahora uso `urllib.parse.quote_plus` en el helper de tests para evitar URIs inválidas.
 	- Comportamiento silencioso por `except Exception:` en provisioning: el uso de un `bare except` ocultaba errores reales y además cometía `db.commit()` antes de `fetchone()`; esto podía enmascarar fallos de RPC y dejar el flujo en un estado inconsistente. Lo reemplazamos por captura de `sqlalchemy.exc.SQLAlchemyError`, `db.rollback()` y logging.
+
+## Memory: Reorganización `main.py` y configuración de lifespan (2026-01-29)
+
+- **Type:** project fact
+- **Date:** 2026-01-29
+- **Summary:** Se reorganizó la entrada principal de la aplicación (`main.py`) para optimizar la inicialización, documentar comportamientos y evitar efectos secundarios en import-time.
+
+- **Detalles:**
+	- La función `lifespan` fue reconfigurada para NO crear tablas en el arranque; su único propósito ahora es configurar y precargar la verificación de JWKS para Supabase (cache TTL) y otras tareas de inicialización no invasivas.
+	- Se refactorizó la lógica de configuración de CORS/TrustedHost para usar una función utilitaria `_to_list()` legible por humanos que acepta JSON, CSV y listas, y retorna valores por defecto seguros cuando `Settings` no está disponible o falla su validación.
+	- Se reemplazó el uso de `print()` por logging estructurado para seguir buenas prácticas y facilitar debugging en entornos de producción/dev.
+
+- **Motivación / Razón:** Evitar side-effects en import-time (pydantic `ValidationError` durante la recolección de tests o la carga estática de módulos) y minimizar los privilegios/acciones en el proceso de arranque de la app.
+
+- **Files touched (registro):**
+	- [backend/main.py](backend/main.py)
+
+- **Next actions (plan):**
+	1. Revisar `TenantMiddleware` para asegurar que resuelve `tenant_schema` correctamente y que `request.state` es compatible con `get_db()`.
+	2. Revisar routers principales (super-admin, auth, inventory, orders) para garantizar que no instancien `Settings` en import-time y usen dependencias perezosas (`get_settings()` en runtime o `Depends`).
+	3. Añadir una entrada en el changelog/PR que documente este cambio de comportamiento en `lifespan` y las razones de seguridad.
+
+- **Notes / Warnings:**
+	- Antes de cualquier cambio que toque la inicialización global, ejecutar la suite de tests localmente y validar que `pytest` no falla por `ValidationError` en fase de colección.
+	- Confirmar que los defaults de CORS/Hosts son apropiados para entornos de staging/producción en el PR donde se mezcle esta rama.
+
+- **Git metadata (al commitear):**
+	- repo: RootWaveAgency/backend-setoi
+	- branch: feature-prepare-to-deploy
+	- commit: <TO_FILL - usar mensaje sugerido abajo>
+
+> Esta entrada se agregó conforme a la regla de OpenMemory: actualizar `openmemory.md` antes de almacenar un nuevo recuerdo de proyecto.
 	- Exposición accidental de secretos (`db_url`) en respuestas de endpoints: se removió `db_url` de la respuesta `init_tenant_db` para evitar fuga de credenciales; pruebas de seguridad o revisiones manuales debían detectarlo.
 
 - **Cómo evitarlos en el futuro (recomendaciones):**
