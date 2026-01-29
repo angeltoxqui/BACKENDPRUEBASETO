@@ -94,6 +94,7 @@ Se registró esta decisión aquí según el flujo OpenMemory: actualizar `openme
 	- `backend/app/**/*.py`: `from app...` → `from backend.app...`
 	- En modelos: se prefirieron imports relativos (`from .base import Base`, etc.) para evitar acoplarse al path.
 - **Resultado esperado:** `python -m uvicorn backend.main:app` y `uv run manage.py runserver` pueden importar la app sin necesitar shims con `__init__.py` ni hacks de `PYTHONPATH`.
+- **Confirmado:** (2026-01-29) El servidor levantó correctamente en runtime tras el cambio (confirmación del usuario).
 
 
 ## Registro: cierre PBI-0007 y correcciones (2026-01-18)
