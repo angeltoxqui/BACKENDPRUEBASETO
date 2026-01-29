@@ -136,39 +136,18 @@ Fase 2 — Preparación Completa de Base de Datos + Edge Functions
 
 **Objetivo:** Mantener en DB las funciones que protegen invariantes y auditoría.
 
-1. **Crear migración:**
-   ```bash
-   supabase migration new add_helper_functions
-   ```
+**Estado: ✅ COMPLETADO (29 Ene 2026)**
 
-2. **Copiar contenido:**
-   - Fuente: `sql/tables/functions.sql`
-   - Incluir: `set_updated_at()`, `tenants_block_schema_mutation()`
+**Migraciones aplicadas:**
+- `20260128184443_add_helper_function.sql` — funciones `set_updated_at()` y `tenants_block_schema_mutation()`
+- `20260128184503_add_triggers_table.sql` — triggers para `public.tenants`
+- `20260129000000_fix_tenants_block_mutation_trigger.sql` — fix para eliminar verificación redundante de `schema_name`
+- `20260129222126_update_functions.sql` — actualización final del trigger
 
-3. **Aplicar triggers en migración separada:**
-   ```bash
-   supabase migration new add_table_triggers
-   ```
-   
-   Contenido:
-   ```sql
-   -- Trigger para updated_at en tenants
-   CREATE TRIGGER update_tenants_updated_at
-     BEFORE UPDATE ON public.tenants
-     FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
-   
-   -- Trigger para inmutabilidad en tenants
-   CREATE TRIGGER tenants_immutable_core_fields
-     BEFORE UPDATE ON public.tenants
-     FOR EACH ROW EXECUTE FUNCTION public.tenants_block_schema_mutation();
-   ```
+**Archivos fuente:**
+- `sql/helpers/functions.sql` — definiciones de funciones helper
 
-4. **Validar:**
-   ```bash
-   supabase migration up
-   # Probar UPDATE en tenants → debe actualizar updated_at automáticamente
-   # Probar cambiar tenant_id → debe rechazar con EXCEPTION
-   ```
+**Fix aplicado:** La función `tenants_block_schema_mutation()` verificaba `schema_name`, pero esta columna es `GENERATED ALWAYS AS` (calculada desde `tenant_id`). Postgres ya prohíbe actualizarla manualmente, así que el trigger lanzaba error P0001 innecesariamente. Se eliminó esa verificación, dejando solo la de `tenant_id`.
 
 ---
 
@@ -176,117 +155,49 @@ Fase 2 — Preparación Completa de Base de Datos + Edge Functions
 
 **Objetivo:** Crear funciones SQL con privilegios elevados para operaciones DDL/DML críticas.
 
-1. **RPC: `create_store_tenant`**
-   ```bash
-   supabase migration new add_rpc_create_store_tenant
-   ```
-   
-   Contenido:
-   ```sql
-   CREATE OR REPLACE FUNCTION public.create_store_tenant(
-     p_tenant_id bigint,
-     p_name text,
-     p_plan text DEFAULT 'basic',
-     p_owner_user_id uuid DEFAULT NULL,
-     p_admin_name text DEFAULT NULL,
-     p_admin_email text DEFAULT NULL
-   )
-   RETURNS jsonb
-   LANGUAGE plpgsql
-   SECURITY DEFINER
-   SET search_path = public
-   AS $$
-   DECLARE
-     v_schema_name text;
-     v_result jsonb;
-   BEGIN
-     -- Validación básica
-     IF p_tenant_id < 1 THEN
-       RAISE EXCEPTION 'tenant_id must be >= 1';
-     END IF;
-     
-     -- Calcular schema_name
-     v_schema_name := 'tenant_' || lpad(p_tenant_id::text, 6, '0');
-     
-     -- Insertar en public.tenants
-     INSERT INTO public.tenants (tenant_id, name, plan, created_by, meta)
-     VALUES (
-       p_tenant_id,
-       p_name,
-       p_plan,
-       p_owner_user_id,
-       jsonb_build_object('adminName', p_admin_name, 'adminEmail', p_admin_email)
-     );
-     
-     -- Crear schema dinámicamente
-     EXECUTE format('CREATE SCHEMA IF NOT EXISTS %I', v_schema_name);
-     
-     -- Aplicar plantilla de tablas tenant (aquí ejecutar DDL necesario)
-     -- TODO: implementar aplicación de migrations o templates SQL
-     
-     -- Registrar en schema_migration_history
-     INSERT INTO public.schema_migration_history (schema_name, migration_name, applied_by)
-     VALUES (v_schema_name, 'initial_setup', p_owner_user_id);
-     
-     -- Construir respuesta
-     v_result := jsonb_build_object(
-       'tenant_id', p_tenant_id,
-       'schema_name', v_schema_name,
-       'name', p_name,
-       'plan', p_plan,
-       'created_at', now()
-     );
-     
-     RETURN v_result;
-   EXCEPTION
-     WHEN OTHERS THEN
-       RAISE EXCEPTION 'Error creating tenant: %', SQLERRM;
-   END;
-   $$;
-   
-   -- Revocar acceso público, solo service_role puede ejecutar
-   REVOKE ALL ON FUNCTION public.create_store_tenant FROM PUBLIC;
-   GRANT EXECUTE ON FUNCTION public.create_store_tenant TO service_role;
-   ```
+**Estado: ✅ COMPLETADO (29 Ene 2026)**
 
-2. **RPC: `add_superadmin`**
-   ```bash
-   supabase migration new add_rpc_manage_superadmins
-   ```
-   
-   Contenido:
-   ```sql
-   CREATE OR REPLACE FUNCTION public.add_superadmin(
-     p_user_id uuid,
-     p_email text
-   )
-   RETURNS jsonb
-   LANGUAGE plpgsql
-   SECURITY DEFINER
-   SET search_path = public
-   AS $$
-   DECLARE
-     v_result jsonb;
-   BEGIN
-     INSERT INTO public.superadmins (user_id, email, is_active)
-     VALUES (p_user_id, p_email, true)
-     ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email, is_active = true;
-     
-     v_result := jsonb_build_object('user_id', p_user_id, 'email', p_email, 'is_active', true);
-     RETURN v_result;
-   END;
-   $$;
-   
-   REVOKE ALL ON FUNCTION public.add_superadmin FROM PUBLIC;
-   GRANT EXECUTE ON FUNCTION public.add_superadmin TO service_role;
-   ```
+**Migraciones aplicadas:**
+- `20260128190230_add_rpc_create_store_tenant.sql` — RPC inicial
+- `20260128190240_add_rpc_manage_superadmins.sql` — RPC para superadmins
+- `20260129221655_add_tenant_schema_template.sql` — función `apply_tenant_template()`
+- `20260129222024_update_create_tenant_function.sql` — update para usar template
 
-3. **Validar RPCs:**
-   ```bash
-   supabase migration up
-   # Probar con psql o Dashboard
-   SELECT public.create_store_tenant(1, 'Test Store', 'basic', NULL, 'Admin', 'admin@test.com');
-   ```
+**Archivos fuente:**
+- `sql/rcps/create_store_tenant.sql` — RPC de provisioning completo
+- `sql/rcps/add_superadmin.sql` — RPC de gestión de superadmins
+- `sql/templates/tenant_schema_template.sql` — plantilla de tablas tenant
+
+**Funcionalidad implementada:**
+
+1. **`create_store_tenant()`** — Provisioning completo de tenant:
+   - Inserta/actualiza fila en `public.tenants`
+   - Crea schema `tenant_XXXXXX`
+   - Llama a `apply_tenant_template()` para crear las 9 tablas del tenant
+   - Registra en `public.schema_migration_history`
+   - Retorna JSON con metadata del tenant
+
+2. **`apply_tenant_template()`** — Crea todas las tablas del tenant:
+   - `user_account` (usuarios internos)
+   - `clientes`
+   - `insumos` (inventario)
+   - `productos`
+   - `recetas`
+   - `receta_insumo` (many-to-many)
+   - `mesas`
+   - `ordenes`
+   - `detalle_orden`
+
+3. **`add_superadmin()`** — Gestión de superadmins con upsert
+
+**Verificación exitosa:**
+```sql
+SELECT public.create_store_tenant(1, 'Test Store', 'basic', NULL, 'Admin', 'admin@test.com');
+-- Resultado: {"name": "Test Store", "plan": "basic", "tenant_id": 1, "created_at": "...", "schema_name": "tenant_000001"}
+
+\dt tenant_000001.*
+-- Lista las 9 tablas correctamente creadas
+```
 
 ---
 

@@ -57,6 +57,9 @@ BEGIN
   -- Create tenant schema if not exists
   EXECUTE format('CREATE SCHEMA IF NOT EXISTS %I', v_schema_name);
 
+  -- Apply tenant table template
+  PERFORM public.apply_tenant_template(v_schema_name);
+
   -- Record initial migration application in schema_migration_history
   INSERT INTO public.schema_migration_history (schema_name, migration_name, applied_by)
   VALUES (v_schema_name, 'initial_setup', p_owner_user_id)
