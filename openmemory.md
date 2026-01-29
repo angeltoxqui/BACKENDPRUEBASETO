@@ -1163,6 +1163,12 @@ Todas las tablas tienen:
 3. Crear seeds/datos de ejemplo para testing
 4. Documentar API de provisioning en `docs/provisioning.md`
 
+### Git metadata
+
+- **repo:** RootWaveAgency/backend-setoi
+- **branch:** feature-prepare-to-deploy
+- **push:** ✅ Completado (29 Ene 2026)
+
 > Esta entrada documenta la finalización de la Fase 2.3 del plan Supabase CLI Improvement.
 
 
