@@ -1,10 +1,10 @@
 from datetime import date
 
-from app.database import get_db
-from app.models.inventory import Insumo
-from app.models.inventory import Producto
-from app.models.tables import DetalleOrden
-from app.models.tables import Orden
+from backend.app.database import get_db
+from backend.app.models.inventory import Insumo
+from backend.app.models.inventory import Producto
+from backend.app.models.tables import DetalleOrden
+from backend.app.models.tables import Orden
 from fastapi import APIRouter
 from fastapi import Depends
 from sqlalchemy import desc

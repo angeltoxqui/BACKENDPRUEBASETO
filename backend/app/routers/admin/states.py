@@ -1,5 +1,5 @@
-from app.database import get_db
-from app.models.tables import Orden
+from backend.app.database import get_db
+from backend.app.models.tables import Orden
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import HTTPException

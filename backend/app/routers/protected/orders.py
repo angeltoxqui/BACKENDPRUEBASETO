@@ -5,10 +5,10 @@ Incluye endpoints de órdenes bajo `/api/v1/orders`.
 
 from decimal import Decimal
 
-from app.database import get_db
-from app.models.inventory import Producto
-from app.models.tables import DetalleOrden, Mesa, Orden
-from app.schemas.inventory import AgregarProductoReq
+from backend.app.database import get_db
+from backend.app.models.inventory import Producto
+from backend.app.models.tables import DetalleOrden, Mesa, Orden
+from backend.app.schemas.inventory import AgregarProductoReq
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 

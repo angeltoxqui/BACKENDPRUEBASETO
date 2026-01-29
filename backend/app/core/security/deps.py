@@ -15,8 +15,8 @@ from typing import Any, Dict
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.database import get_master_db
-from app.models.superadmin import SuperAdmin
+from backend.app.database import get_master_db
+from backend.app.models.superadmin import SuperAdmin
 from sqlalchemy.orm import Session
 
 from .jwks import decode_supabase_token

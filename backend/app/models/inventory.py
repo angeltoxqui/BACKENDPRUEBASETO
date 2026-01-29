@@ -3,12 +3,12 @@
 from decimal import Decimal
 from typing import TYPE_CHECKING, Optional
 
-from app.models.base import Base
+from .base import Base
 from sqlalchemy import ForeignKey, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 if TYPE_CHECKING:  # evita ciclos en tiempo de import
-    from app.models.tables import DetalleOrden
+    from .tables import DetalleOrden
 
 
 class Insumo(Base):

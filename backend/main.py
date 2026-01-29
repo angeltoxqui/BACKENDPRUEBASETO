@@ -10,11 +10,17 @@ from contextlib import asynccontextmanager
 import json
 import os
 
-from app.core.middleware.tenant import TenantMiddleware
-from app.database import _get_master_engine
-from app.models.base import Base
-from app.models.superadmin import SuperAdmin  # noqa: F401
-from app.models.tenant import Tenant  # noqa: F401
+try:
+    from backend.app.core.middleware.tenant import TenantMiddleware
+except ImportError:
+    raise ImportError(
+        "Error al importar TenantMiddleware. Asegúrese de que backend.app.core.middleware.tenant exista."
+    )
+    TenantMiddleware = None
+from backend.app.database import _get_master_engine
+from backend.app.models.base import Base
+from backend.app.models.superadmin import SuperAdmin  # noqa: F401
+from backend.app.models.tenant import Tenant  # noqa: F401
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,18 +47,18 @@ async def lifespan(app: FastAPI):
     # Load settings at runtime to avoid import-time validation side-effects.
 
     # Import and include routers now that settings are loaded.
-    from app.routers import api_router
+    from backend.app.routers import api_router
 
     app.include_router(api_router)
     # Configure JWKSManager at startup if SUPABASE_JWKS_URL is present
     try:
-        from app.core.config import get_settings as _get_settings_runtime
+        from backend.app.core.config import get_settings as _get_settings_runtime
 
         _settings = _get_settings_runtime()
         jwks_url = getattr(_settings, "SUPABASE_JWKS_URL", None)
         jwks_ttl = getattr(_settings, "JWKS_CACHE_TTL", None)
         if jwks_url:
-            from app.core.security.jwks import JWKSManager
+            from backend.app.core.security.jwks import JWKSManager
 
             logging.getLogger("uvicorn.error").info(
                 "Configuring JWKSManager from SUPABASE_JWKS_URL"
@@ -61,7 +67,7 @@ async def lifespan(app: FastAPI):
             # Assign to package-level symbol so deps can reference it at runtime
             import importlib
 
-            pkg = importlib.import_module("app.core.security")
+            pkg = importlib.import_module("backend.app.core.security")
             setattr(pkg, "jwks_manager", app_jwks)
     except Exception:
         # Do not fail startup if JWKS cannot be configured; protected endpoints

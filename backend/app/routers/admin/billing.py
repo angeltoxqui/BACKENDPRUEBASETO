@@ -1,9 +1,9 @@
 from decimal import Decimal
 
-from app.database import get_db
-from app.models.tables import Orden
-from app.models.users import Cliente
-from app.schemas.pay import PagoReq
+from backend.app.database import get_db
+from backend.app.models.tables import Orden
+from backend.app.models.users import Cliente
+from backend.app.schemas.pay import PagoReq
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 

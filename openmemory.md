@@ -41,27 +41,60 @@ Se registró esta decisión aquí según el flujo OpenMemory: actualizar `openme
 
 ## Memory: Project Facts (2026-01-18)
 
-- **Runtime:** Uvicorn is used to run the FastAPI app (entrypoint: `backend.main:app`).
-- **Environment:** Development uses Docker (docker-compose) for the Postgres test DB and services; CI may run tests outside containers but the repo provides `.env.docker` and compose for local integration tests.
-- **Tests path:** Integration and unit tests live under `backend/tests/` — VS Code and pytest must point to `backend/tests/` (the top-level `tests/` path is not present in this repo).
-- **Note:** When running tests inside Docker, run pytest from within the container or use the compose service that exposes the test DB; when running locally, ensure `.env.docker` / `DOCKER_TEST_MASTER_DATABASE_URL` are set so tests find the DB.
 
-## Recent Actions — 2026-01-18 (Refactor routers core + auth en protected)
 
-- **Routers core (nuevo):** se crearon routers por dominio en `backend/app/routers/<module>/__init__.py`:
 	- `inventory`, `orders`, `tables` (con endpoints funcionales)
 	- `products`, `cashier`, `reports` (skeletons para continuar el refactor)
 
-- **Auth centralizada:** `backend/app/routers/protected/__init__.py` aplica autenticación a nivel de router con `dependencies=[Depends(get_current_user)]`. Esto asegura que todo lo que cuelga bajo `/api/v1/*` protegido exija auth de forma consistente.
 
-- **Compatibilidad:** `backend/app/routers/protected/{inventory,orders,tables}.py` quedaron como shims que re-exportan `router` desde `app.routers.{inventory,orders,tables}` para no romper imports existentes.
 
-- **Testing (suite verde):**
 	- Se añadió el fixture `authed_client` en `backend/tests/conftest.py` overrideando `get_current_user` para permitir tests de lógica/CRUD sin depender de JWT/JWKS reales.
 	- Tests existentes que apuntan a `/api/v1/inventory/*`, `/api/v1/tables/*`, `/api/v1/orders/*` fueron migrados a `authed_client`.
 	- Smoke test nuevo: `backend/tests/unit/test_protected_auth_smoke.py` valida “sin auth → 401/403” y “con override → 200”.
 
-- **Estado:** tests pasan localmente tras el refactor.
+
+## [Implementation] Refactor `manage.py` — Simplified CLI (2026-01-29)
+
+- **Type:** implementation (project fact)
+- **Date:** 2026-01-29
+- **Summary:** Se completó un refactor no disruptivo de `manage.py` para simplificar y clarificar la CLI del proyecto sin eliminar handlers existentes.
+
+- **What changed:**
+	- Unificó la ejecución de tests en los comandos `test` y `test-all`, ambos delegando en `cmd_test_all` (handler existente en `tools.handlers.cmd_tools`).
+	- Se conservan los comandos operativos: `check-imports`, `supabase-check`, `runserver` (con flags `--host`, `--port`, `--reload`, `--frontend/--no-frontend`, `--frontend-host`, `--frontend-port`).
+	- Se mantuvo la carga opcional de `pydantic` para validaciones que puedan ejecutarse desde `manage.py` (compatibilidad con sistemas que no tienen `pydantic` instalado en contexto limitado).
+	- Se actualizaron mensajes de ayuda / `help` para mejorar la legibilidad humana.
+
+- **Motivation:** Reducir la complejidad y la duplicidad en los comandos de test, facilitar el paso de flags a pytest mediante `parse_known_args`, y mejorar la experiencia de desarrollador al usar `manage.py`.
+
+- **Files affected:**
+	- `manage.py` (CLI parser simplificado, help strings mejorados)
+
+- **Risks / Notes:**
+	- Si pipelines/CI o scripts externos dependen explícitamente de `test-unit` o `test-integration`, deberán actualizarse a `test` o `test-all` antes de merge.
+	- No se introdujeron cambios en `tools.handlers.cmd_tools`; solo se reuso el handler `cmd_test_all` ya presente.
+
+- **Action items:**
+	1. Verificar pipeline/CI por uso de comandos eliminados y actualizar si procede.
+	2. Añadir una nota en el README / `docs/tests.md` indicando que `manage.py test` acepta flags de pytest.
+	3. (Opcional) Añadir test que valide la salida de `manage.py --help` para evitar regresiones en el parser.
+
+- **Git metadata (rellenar al commitear):**
+	- repo: RootWaveAgency/backend-setoi
+	- branch: feature-prepare-to-deploy
+	- commit: <TO_FILL>
+
+> Esta entrada es un registro del refactor realizado; no contiene secretos ni valores de entorno. Actualiza la entrada con `commit` una vez que se haga el push.
+
+## [Debug] Fix: `ModuleNotFoundError: No module named 'app'` al ejecutar Uvicorn (2026-01-29)
+
+- **Issue:** En el IDE los imports parecían correctos, pero al ejecutar `uvicorn`/`manage.py runserver` fallaba en runtime con `ModuleNotFoundError: No module named 'app'`.
+- **Root cause:** Varios módulos dentro de `backend/app/**` usaban imports absolutos `from app...` asumiendo que `backend/` estaba en `PYTHONPATH`. En ejecución real desde root, el paquete estable era `backend.app`, no `app`.
+- **Fix aplicado:** Se cambiaron imports internos de runtime para no depender del nombre top-level `app`:
+	- `backend/app/**/*.py`: `from app...` → `from backend.app...`
+	- En modelos: se prefirieron imports relativos (`from .base import Base`, etc.) para evitar acoplarse al path.
+- **Resultado esperado:** `python -m uvicorn backend.main:app` y `uv run manage.py runserver` pueden importar la app sin necesitar shims con `__init__.py` ni hacks de `PYTHONPATH`.
+
 
 ## Registro: cierre PBI-0007 y correcciones (2026-01-18)
 

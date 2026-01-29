@@ -6,7 +6,7 @@ import sqlalchemy
 
 from typing import TYPE_CHECKING
 
-from app.core.config import Settings
+from backend.app.core.config import Settings
 
 if TYPE_CHECKING:  # pragma: no cover
     from google.cloud.sql.connector import IPTypes

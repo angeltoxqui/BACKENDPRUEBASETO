@@ -3,6 +3,6 @@
 La lógica vive en `app.routers.protected.inventory`.
 """
 
-from app.routers.protected.inventory import router
+from backend.app.routers.protected.inventory import router
 
 __all__ = ["router"]

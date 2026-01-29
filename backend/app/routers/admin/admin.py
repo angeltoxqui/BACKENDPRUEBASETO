@@ -5,9 +5,9 @@
 # on certain conditions.
 """
 
-from app.database import get_db
-from app.models.users import Usuario
-from app.schemas.users import UsuarioCreate, UsuarioResp
+from backend.app.database import get_db
+from backend.app.models.users import Usuario
+from backend.app.schemas.users import UsuarioCreate, UsuarioResp
 from fastapi import APIRouter, Depends
 from fastapi import HTTPException as httpexception
 from fastapi import status

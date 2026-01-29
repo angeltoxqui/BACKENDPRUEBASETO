@@ -3,9 +3,9 @@
 Incluye endpoints de mesas bajo `/api/v1/tables`.
 """
 
-from app.database import get_db
-from app.models.tables import Mesa, Orden
-from app.schemas.tables import MesaCreate
+from backend.app.database import get_db
+from backend.app.models.tables import Mesa, Orden
+from backend.app.schemas.tables import MesaCreate
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 

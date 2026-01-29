@@ -3,10 +3,10 @@ app.routers.user
 este modulo se encarga de definir las requests de usuaros normales
 """
 
-from app.database import get_db
-from app.models.users import Usuario
-from app.schemas.users import LoginReq
-from app.schemas.users import UsuarioCreate
+from backend.app.database import get_db
+from backend.app.models.users import Usuario
+from backend.app.schemas.users import LoginReq
+from backend.app.schemas.users import UsuarioCreate
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import HTTPException as httpexception

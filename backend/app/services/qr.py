@@ -1,6 +1,6 @@
 from io import BytesIO
 import os
-from app.core.exceptions import EnvConfigError
+from backend.app.core.exceptions import EnvConfigError
 
 
 def generate_qr_image(data: str, box_size: int = 10, border: int = 4) -> bytes:

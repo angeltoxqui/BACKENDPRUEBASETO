@@ -60,10 +60,10 @@ def decode_supabase_token(token: str) -> Dict[str, Any]:
     Lanza `HTTPException` en caso de fallo.
     """
     # Resolve the JWKS manager via the package-level attribute at runtime.
-    # This allows tests to monkeypatch `app.core.security.jwks_manager`.
+    # This allows tests to monkeypatch `backend.app.core.security.jwks_manager`.
     from importlib import import_module
 
-    pkg = import_module("app.core.security")
+    pkg = import_module("backend.app.core.security")
     pkg_jwks_manager = getattr(pkg, "jwks_manager", None)
     if not pkg_jwks_manager:
         raise HTTPException(
@@ -84,7 +84,7 @@ def decode_supabase_token(token: str) -> Dict[str, Any]:
     # Resolve settings lazily; if settings cannot be loaded (e.g. during
     # pytest collection) treat audience/issuer as unset.
     try:
-        from app.core.config import get_settings as _get_settings
+        from backend.app.core.config import get_settings as _get_settings
 
         _settings = _get_settings()
     except Exception:

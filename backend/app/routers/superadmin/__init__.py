@@ -12,12 +12,17 @@ Endpoints:
 from pathlib import Path
 from typing import Annotated
 
-from app.core.security.deps import get_current_superadmin
-from app.database import get_master_db
-from app.models.base import Base
-from app.models.tenant import Tenant
-from app.schemas.superadmin import ProvisionStoreReq, ProvisionStoreResp
-from app.schemas.tenant import TenantCreate, TenantListResp, TenantResp, TenantUpdate
+from backend.app.core.security.deps import get_current_superadmin
+from backend.app.database import get_master_db
+from backend.app.models.base import Base
+from backend.app.models.tenant import Tenant
+from backend.app.schemas.superadmin import ProvisionStoreReq, ProvisionStoreResp
+from backend.app.schemas.tenant import (
+    TenantCreate,
+    TenantListResp,
+    TenantResp,
+    TenantUpdate,
+)
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session

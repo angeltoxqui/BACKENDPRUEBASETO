@@ -3,9 +3,9 @@
 Incluye endpoints de insumos y productos bajo `/api/v1/inventory`.
 """
 
-from app.database import get_db
-from app.models.inventory import Insumo, Producto, Receta, RecetaInsumo
-from app.schemas.inventory import (
+from backend.app.database import get_db
+from backend.app.models.inventory import Insumo, Producto, Receta, RecetaInsumo
+from backend.app.schemas.inventory import (
     InsumoCreate,
     InsumoResp,
     ProductoCreate,

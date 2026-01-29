@@ -3,9 +3,9 @@
 Endpoints de productos bajo `/api/v1/products`.
 """
 
-from app.database import get_db
-from app.models.inventory import Producto, Receta, RecetaInsumo, Insumo
-from app.schemas.products import ProductoCreate, ProductoResp, ProductoUpdate
+from backend.app.database import get_db
+from backend.app.models.inventory import Producto, Receta, RecetaInsumo, Insumo
+from backend.app.schemas.products import ProductoCreate, ProductoResp, ProductoUpdate
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 

@@ -17,7 +17,7 @@ Notas:
 
 from datetime import datetime
 
-from app.models.base import Base  # referencia a la base declarativa del proyecto
+from .base import Base  # referencia a la base declarativa del proyecto
 from sqlalchemy import DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 

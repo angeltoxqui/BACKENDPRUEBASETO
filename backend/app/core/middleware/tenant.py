@@ -14,8 +14,8 @@ from sqlalchemy import text
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
-from app.core.config import get_settings
-from app.database import _get_master_engine
+from backend.app.core.config import get_settings
+from backend.app.database import _get_master_engine
 
 
 class TenantMiddleware(BaseHTTPMiddleware):

@@ -2,13 +2,13 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Optional
 
-from app.models.base import Base  # referencia a la base declarativa del proyecto
+from .base import Base  # referencia a la base declarativa del proyecto
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 if TYPE_CHECKING:
-    from app.models.inventory import Producto
-    from app.models.users import Cliente
+    from .inventory import Producto
+    from .users import Cliente
 
 
 class Mesa(Base):

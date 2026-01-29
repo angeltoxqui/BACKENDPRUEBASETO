@@ -30,8 +30,8 @@ Arquitectura:
 from collections.abc import Generator
 from functools import lru_cache
 
-from app.core.config import get_settings
-from app.utils.cloudsql import create_cloudsql_engine
+from backend.app.core.config import get_settings
+from backend.app.utils.cloudsql import create_cloudsql_engine
 from sqlalchemy import create_engine
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
