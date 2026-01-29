@@ -33,6 +33,7 @@ Notas operativas:
     - Para provisioning en producción preferir RPCs `SECURITY DEFINER` o Edge
         Functions que llamen a RPCs que encapsulen la lógica con privilegios.
 """
+
 from __future__ import annotations
 
 import argparse

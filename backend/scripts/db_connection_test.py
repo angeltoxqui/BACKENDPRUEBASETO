@@ -139,9 +139,7 @@ def connect_dsn(dsn: str, timeout_s: int = 5) -> bool:
             return False
     except Exception as exc:
         print(
-            "FAIL: "
-            f"{pretty} -> driver: no hay psycopg ni psycopg2 disponibles "
-            f"({exc})"
+            f"FAIL: {pretty} -> driver: no hay psycopg ni psycopg2 disponibles ({exc})"
         )
         return False
 

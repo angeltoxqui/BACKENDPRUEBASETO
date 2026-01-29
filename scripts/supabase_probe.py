@@ -2,6 +2,7 @@
 """Probe Supabase using credentials from .env in repo root.
 This script DOES NOT print secrets. It prints status summaries and safe metadata.
 """
+
 import os
 import json
 from urllib import request, error

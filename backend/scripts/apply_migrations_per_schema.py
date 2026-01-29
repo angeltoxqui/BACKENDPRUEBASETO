@@ -50,7 +50,7 @@ def _validate_tenant_schema(tenant_schema: str) -> str:
     tenant_schema = tenant_schema.strip()
     if not tenant_schema or not _TENANT_RE.match(tenant_schema):
         raise ValueError(
-            "Invalid tenant schema name. " "Use alphanumeric + underscore only."
+            "Invalid tenant schema name. Use alphanumeric + underscore only."
         )
     return tenant_schema
 

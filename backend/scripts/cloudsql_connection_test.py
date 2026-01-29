@@ -70,9 +70,7 @@ def main() -> int:
                         os.remove(path)
 
                 atexit.register(_cleanup_sa, tf.name)
-                print(
-                    "Using service account key from " "GCLOUD_SERVICE_ACCOUNT_KEY_JSON"
-                )
+                print("Using service account key from GCLOUD_SERVICE_ACCOUNT_KEY_JSON")
             else:
                 candidates = sorted(
                     glob.glob(str(REPO_ROOT / "credentials" / "cloud_sql" / "*.json"))
@@ -135,7 +133,7 @@ def main() -> int:
         print("CLOUDSQL ENV VALUES:")
         print(f"- GCLOUD_SQL_USE_CONNECTOR={settings.GCLOUD_SQL_USE_CONNECTOR}")
         print(f"- GCLOUD_SQL_IP_TYPE={settings.GCLOUD_SQL_IP_TYPE}")
-        print(f"- GCLOUD_POSTGRES_DB=" f"{settings.GCLOUD_POSTGRES_DB or '<missing>'}")
+        print(f"- GCLOUD_POSTGRES_DB={settings.GCLOUD_POSTGRES_DB or '<missing>'}")
         print(
             "- GCLOUD_POSTGRESSQL_INSTANCE_USER="
             f"{settings.GCLOUD_POSTGRESSQL_INSTANCE_USER or '<missing>'}"
@@ -143,7 +141,7 @@ def main() -> int:
         pw_set = "<missing>"
         if settings.GCLOUD_POSTGRESSQL_INSTANCE_PASSWORD:
             pw_set = "<set>"
-        print("- GCLOUD_POSTGRESSQL_INSTANCE_PASSWORD=" f"{pw_set}")
+        print(f"- GCLOUD_POSTGRESSQL_INSTANCE_PASSWORD={pw_set}")
         print(f"- INSTANCE_CONNECTION_NAME={instance_name or '<missing>'}")
         if missing:
             print("CLOUDSQL ENV MISSING:")

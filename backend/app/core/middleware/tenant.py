@@ -84,8 +84,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
             with engine.connect() as conn:
                 row = conn.execute(
                     text(
-                        "SELECT status FROM public.tenants "
-                        "WHERE schema_name = :schema"
+                        "SELECT status FROM public.tenants WHERE schema_name = :schema"
                     ),
                     {"schema": tenant_schema},
                 ).fetchone()

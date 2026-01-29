@@ -62,7 +62,7 @@ def _get_tenant_schema() -> str | None:
         return None
     if not _TENANT_RE.match(tenant):
         raise ValueError(
-            "Invalid tenant schema name. " "Use alphanumeric + underscore only."
+            "Invalid tenant schema name. Use alphanumeric + underscore only."
         )
     return tenant
 

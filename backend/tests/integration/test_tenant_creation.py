@@ -46,6 +46,6 @@ def test_create_tenant_script_smoke():
         capture_output=True,
         text=True,
     )
-    assert (
-        proc.returncode == 0
-    ), f"Script failed: {proc.returncode}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    assert proc.returncode == 0, (
+        f"Script failed: {proc.returncode}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    )
