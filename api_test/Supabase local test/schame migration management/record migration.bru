@@ -1,0 +1,37 @@
+meta {
+  name: record migration
+  type: http
+  seq: 1
+}
+
+post {
+  url: http://127.0.0.1:54321/functions/v1/schema_management
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json, text/plain, */*
+  User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36
+  Accept-Language: es-ES,es;q=0.9,en;q=0.8
+  Cache-Control: no-cache
+  Pragma: no-cache
+  Connection: keep-alive
+  Authorization: Bearer {{service_api_key}}
+}
+
+body:json {
+  {
+    "action": "record",
+    "schema_name": "tenant_000001",
+    "migration_name": "20260130_add_products_table",
+    "checksum": "abc123def456",
+    "applied_by": "123e4567-e89b-12d3-a456-426614174000"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

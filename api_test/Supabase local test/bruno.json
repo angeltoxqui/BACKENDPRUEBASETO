@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "name": "Supabase local test",
+  "name": "supabase_local_test",
   "type": "collection",
   "ignore": [
     "node_modules",

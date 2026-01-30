@@ -195,6 +195,49 @@ Estas PBIs están en `.github/plans/tasks/` y referenciadas en `PRD` para la pr�
 - **Documentación adicional creada:**
 	- `docs/routers_shims.md`: explica el propósito de los paquetes shim (`products`, `orders`, `inventory`, `cashier`), buenas prácticas (`__all__ = ["router"]`) y el flujo recomendado para su eliminación.
 
+## [Debug] Fix: Edge Functions Worker Boot Errors + TypeScript Type Issues (2026-01-30)
+
+- **Issue:** Edge Functions fallaban al inicializar con errores "Worker failed to boot" y problemas de import map en Deno. Los errores estaban específicamente en los métodos `list` de `superadmin_management` y `tenant_management`.
+
+- **Root causes identificadas:**
+	1. **Import errors:** Archivo `types.ts` centralizado estaba importando archivos inexistentes (`types_tenant.ts`, `types_superadmin.ts`, etc.) en lugar de los archivos reales (`types_tenant_management.ts`, etc.).
+	2. **Type inconsistency:** `TenantOperationResult` requería `tenant_id: number` como campo obligatorio, pero la acción `list` no opera sobre un tenant específico.
+	3. **Type casting unsafe:** `handleList` en `tenant_management` usaba `payload as any` en lugar de type narrowing apropiado.
+	4. **Validation logic error:** Validaciones en Edge Functions exigían campos innecesarios para operaciones `list`.
+
+- **Fixes aplicados:**
+	1. **Corregir imports en types.ts:** Se actualizaron las importaciones para usar los archivos de tipos correctos.
+	2. **Fix TenantOperationResult:** Se cambió `tenant_id: number` a `tenant_id?: number` para permitir operaciones sin tenant específico.
+	3. **Improve type safety:** Se reemplazó `payload as any` con type narrowing usando `Extract<>` utility type.
+	4. **Conditional validations:** Se ajustaron validaciones en Edge Functions para ser condicionales según la acción (algunas acciones `list` no requieren IDs específicos).
+
+- **Files modified:**
+	- `supabase/functions/_shared/types.ts` - Corregir imports incorrectos
+	- `supabase/functions/_shared/types_tenant_management.ts` - Hacer `tenant_id` opcional en `TenantOperationResult`
+	- `supabase/functions/_shared/types_tenant_user_management.ts` - Ajustar validaciones condicionales 
+	- `supabase/functions/superadmin_management/index.ts` - Validaciones condicionales para `user_id`
+	- `supabase/functions/tenant_management/index.ts` - Type narrowing apropiado + validaciones condicionales
+	- `supabase/functions/tenant_user_management/index.ts` - Validaciones condicionales
+
+- **Type pattern establecido:**
+	- `SuperadminManagementPayload`: `user_id` opcional en base, requerido solo en operaciones específicas
+	- `TenantManagementPayload`: `tenant_id` opcional en base, requerido solo en operaciones específicas  
+	- `TenantUserManagementPayload`: `tenant_id` siempre requerido (incluso para `list` porque lista usuarios de un tenant específico)
+
+- **Validation pattern establecido:**
+	```typescript
+	// Validar campos opcionales solo cuando la acción los requiere
+	if (payload.action !== "list") {
+	  if (!payload.user_id || typeof payload.user_id !== "string") {
+	    return errorResponse("invalid_user_id", "user_id required for this action", 400);
+	  }
+	}
+	```
+
+- **Resultado:** Edge Functions ahora arrancan correctamente sin errores de import map y los endpoints `list` funcionan apropiadamente sin exigir campos innecesarios.
+
+- **Testing readiness:** Bruno API tests listos para validar todos los endpoints con los tipos y validaciones corregidos.
+
 ## Recent Actions — 2026-01-18 (Alembic per-schema migrations)
 
 - **Alembic env actualizado:** `backend/alembic/env.py` acepta `-x tenant=<schema>` o `ALEMBIC_TENANT_SCHEMA` para ejecutar migraciones por schema. Para Postgres se aplica `SET search_path` y `default_schema_name`, y se usa `version_table_schema` por tenant.

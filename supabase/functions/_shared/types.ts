@@ -1,87 +1,19 @@
-// _shared/types.ts
-// Interfaces compartidas para Edge Functions de tenant management
-
 /**
- * Acciones disponibles para tenant-management
+ * Main types module - imports and re-exports all specialized type modules
+ * This provides a single entry point for all Edge Function types
  */
-export type TenantAction = "create" | "update" | "pause" | "resume";
 
-/**
- * Payload base para todas las acciones
- */
-export interface TenantActionPayload {
-  action: TenantAction;
-  tenant_id: number;
-}
+// Import and re-export all tenant management types
+export * from "./types_tenant_management.ts";
 
-/**
- * Payload para crear tenant
- */
-export interface CreateTenantPayload extends TenantActionPayload {
-  action: "create";
-  name: string;
-  plan?: "basic" | "pro" | "enterprise";
-  owner_user_id?: string;
-  admin_name?: string;
-  admin_email?: string;
-}
+// Import and re-export all superadmin management types
+export * from "./types_superadmin_management.ts";
 
-/**
- * Payload para actualizar tenant
- */
-export interface UpdateTenantPayload extends TenantActionPayload {
-  action: "update";
-  name?: string;
-  plan?: "basic" | "pro" | "enterprise";
-  meta?: Record<string, unknown>;
-}
+// Import and re-export all tenant user management types  
+export * from "./types_tenant_user_management.ts";
 
-/**
- * Payload para pausar tenant
- */
-export interface PauseTenantPayload extends TenantActionPayload {
-  action: "pause";
-  reason?: string;
-}
-
-/**
- * Payload para reanudar tenant
- */
-export interface ResumeTenantPayload extends TenantActionPayload {
-  action: "resume";
-}
-
-/**
- * Union type of todos los payloads posibles
- */
-export type TenantManagementPayload =
-  | CreateTenantPayload
-  | UpdateTenantPayload
-  | PauseTenantPayload
-  | ResumeTenantPayload;
-
-/**
- * Respuesta estándar de las operaciones
- */
-export interface TenantOperationResult {
-  success: boolean;
-  action: TenantAction;
-  tenant_id: number;
-  schema_name?: string;
-  data?: Record<string, unknown>;
-  error?: string;
-}
-
-/**
- * Resultado del RPC create_store_tenant
- */
-export interface CreateStoreTenantResult {
-  tenant_id: number;
-  schema_name: string;
-  name: string;
-  plan: string;
-  created_at: string;
-}
+// Import and re-export all schema management types
+export * from "./types_schema_management.ts";
 
 /**
  * Helper para crear respuestas JSON
@@ -104,73 +36,21 @@ export function errorResponse(
   return jsonResponse({ error, message }, status);
 }
 
-// ============================================================================
-// SUPERADMIN MANAGEMENT TYPES
-// ============================================================================
-
 /**
- * Acciones disponibles para superadmin-management
+ * Helper avanzado para errores estructurados con códigos
  */
-export type SuperadminAction = "create" | "update" | "pause" | "resume";
-
-/**
- * Payload base para todas las acciones de superadmin
- */
-export interface SuperadminActionPayload {
-  action: SuperadminAction;
-  user_id: string; // UUID string
-}
-
-/**
- * Payload para crear superadmin
- */
-export interface CreateSuperadminPayload extends SuperadminActionPayload {
-  action: "create";
-  email?: string;
-}
-
-/**
- * Payload para actualizar superadmin
- */
-export interface UpdateSuperadminPayload extends SuperadminActionPayload {
-  action: "update";
-  email?: string;
-  is_active?: boolean;
-}
-
-/**
- * Payload para pausar superadmin
- */
-export interface PauseSuperadminPayload extends SuperadminActionPayload {
-  action: "pause";
-  reason?: string;
-}
-
-/**
- * Payload para reanudar superadmin
- */
-export interface ResumeSuperadminPayload extends SuperadminActionPayload {
-  action: "resume";
-}
-
-/**
- * Union type de todos los payloads de superadmin posibles
- */
-export type SuperadminManagementPayload =
-  | CreateSuperadminPayload
-  | UpdateSuperadminPayload
-  | PauseSuperadminPayload
-  | ResumeSuperadminPayload;
-
-/**
- * Respuesta estándar de las operaciones de superadmin
- */
-export interface SuperadminOperationResult {
-  success: boolean;
-  action: SuperadminAction;
-  user_id: string;
-  data?: Record<string, unknown>;
-  error?: string;
-  error_code?: string;
-  hint?: string;
+export function structuredErrorResponse(
+  code: string,
+  hint: string = "",
+  status: number = 500
+): Response {
+  return jsonResponse(
+    {
+      success: false,
+      error_code: code,
+      error_hint: hint,
+      timestamp: new Date().toISOString(),
+    },
+    status
+  );
 }

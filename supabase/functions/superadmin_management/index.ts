@@ -33,8 +33,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (!payload.action) {
     return errorResponse("missing_action", "action is required", 400);
   }
-  if (!payload.user_id || typeof payload.user_id !== "string") {
-    return errorResponse("invalid_user_id", "user_id must be a valid UUID string", 400);
+  
+  // Validar user_id solo para acciones que lo requieren (no para list)
+  if (payload.action !== "list") {
+    if (!payload.user_id || typeof payload.user_id !== "string") {
+      return errorResponse("invalid_user_id", "user_id must be a valid UUID string", 400);
+    }
   }
 
   // Router de acciones
@@ -47,10 +51,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return handlePause(payload);
     case "resume":
       return handleResume(payload);
+    case "list":
+      return handleList(payload);
     default:
       return errorResponse(
         "invalid_action",
-        `Unknown action: ${payload.action}. Valid: create, update, pause, resume`,
+        `Unknown action: ${payload.action}. Valid: create, update, pause, resume, list`,
         400
       );
   }
@@ -203,6 +209,34 @@ async function handleResume(payload: SuperadminManagementPayload): Promise<Respo
   } as SuperadminOperationResult);
 }
 
+/**
+ * LIST: Listar todos los superadmins
+ */
+async function handleList(payload: SuperadminManagementPayload): Promise<Response> {
+  if (payload.action !== "list") return errorResponse("invalid_action", "", 400);
+
+  const { data, error, status } = await callRpc("get_superadmins", {});
+
+  if (error) {
+    return jsonResponse(
+      { 
+        success: false, 
+        action: "list", 
+        error,
+        error_code: "list_failed",
+        hint: "Failed to retrieve superadmins list"
+      } as SuperadminOperationResult,
+      status
+    );
+  }
+
+  return jsonResponse({
+    success: true,
+    action: "list",
+    data,
+  } as SuperadminOperationResult);
+}
+
 /* To invoke locally:
 
   1. Run `supabase start`
@@ -231,5 +265,11 @@ async function handleResume(payload: SuperadminManagementPayload): Promise<Respo
     -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
     -H 'Content-Type: application/json' \
     -d '{"action":"resume","user_id":"123e4567-e89b-12d3-a456-426614174000"}'
+
+  # LIST
+  curl -X POST 'http://127.0.0.1:54321/functions/v1/superadmin_management' \
+    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
+    -H 'Content-Type: application/json' \
+    -d '{"action":"list"}'
 
 */

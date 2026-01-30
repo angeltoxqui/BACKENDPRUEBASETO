@@ -1,0 +1,82 @@
+/**
+ * Types para Tenant User Management Edge Function
+ */
+
+/**
+ * Acciones disponibles para tenant-user-management
+ */
+export type TenantUserAction = "create" | "update" | "pause" | "resume" | "list";
+
+/**
+ * Payload base para todas las acciones de tenant-user
+ */
+export interface TenantUserActionPayload {
+  action: TenantUserAction;
+  tenant_id: number;
+}
+
+/**
+ * Payload para crear tenant-user mapping
+ */
+export interface CreateTenantUserPayload extends TenantUserActionPayload {
+  action: "create";
+  user_id: string;
+  role?: "owner" | "admin";
+}
+
+/**
+ * Payload para actualizar tenant-user
+ */
+export interface UpdateTenantUserPayload extends TenantUserActionPayload {
+  action: "update";
+  user_id: string;
+  role: "owner" | "admin";
+}
+
+/**
+ * Payload para pausar tenant-user
+ */
+export interface PauseTenantUserPayload extends TenantUserActionPayload {
+  action: "pause";
+  user_id: string;
+  reason?: string;
+}
+
+/**
+ * Payload para reactivar tenant-user
+ */
+export interface ResumeTenantUserPayload extends TenantUserActionPayload {
+  action: "resume";
+  user_id: string;
+}
+
+/**
+ * Payload para listar tenant-users
+ */
+export interface ListTenantUsersPayload extends TenantUserActionPayload {
+  action: "list";
+}
+
+/**
+ * Union type de todos los payloads de tenant-user posibles
+ */
+export type TenantUserManagementPayload =
+  | CreateTenantUserPayload
+  | UpdateTenantUserPayload
+  | PauseTenantUserPayload
+  | ResumeTenantUserPayload
+  | ListTenantUsersPayload;
+
+/**
+ * Resultado de operaciones de tenant-user
+ */
+export interface TenantUserOperationResult {
+  success: boolean;
+  action: TenantUserAction;
+  tenant_id: number;
+  user_id?: string;
+  data?: Record<string, unknown>;
+  error?: string;
+  error_code?: string;
+  hint?: string;
+}

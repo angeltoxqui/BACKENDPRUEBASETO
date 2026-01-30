@@ -18,15 +18,14 @@ headers {
   Cache-Control: no-cache
   Pragma: no-cache
   Connection: keep-alive
-  Autorization: Bearer sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz
+  Autorization: Bearer {{service_api_key}}
 }
 
 body:json {
   {
-    "action":"update",
-    "tenant_id":1,
-    "name": "Update test store 1",
-    "plan":"pro"
+    "action":"pause",
+    "user_id":"123e4567-e89b-12d3-a456-426614174000",
+    "reason":"Temporary suspension"
   }
 }
 

@@ -1,11 +1,11 @@
 meta {
-  name: delete tenant - ya no se usa en produccion
+  name: list superadmins
   type: http
-  seq: 2
+  seq: 5
 }
 
 post {
-  url: http://127.0.0.1:54321/functions/v1/tenant_management
+  url: http://127.0.0.1:54321/functions/v1/superadmin_management
   body: json
   auth: inherit
 }
@@ -18,15 +18,13 @@ headers {
   Cache-Control: no-cache
   Pragma: no-cache
   Connection: keep-alive
-  Autorization: Bearer sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz
+  Authorization: Bearer {{service_api_key}}
 }
 
 body:json {
   {
-    "action":"delete",
-    "tenant_id":5
+    "action": "list"
   }
-  
 }
 
 settings {

@@ -1,0 +1,36 @@
+meta {
+  name: pause tenant user
+  type: http
+  seq: 3
+}
+
+post {
+  url: http://127.0.0.1:54321/functions/v1/tenant_user_management
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json, text/plain, */*
+  User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36
+  Accept-Language: es-ES,es;q=0.9,en;q=0.8
+  Cache-Control: no-cache
+  Pragma: no-cache
+  Connection: keep-alive
+  Authorization: Bearer {{service_api_key}}
+}
+
+body:json {
+  {
+    "action": "pause",
+    "tenant_id": 1,
+    "user_id": "123e4567-e89b-12d3-a456-426614174000",
+    "reason": "Temporary suspension"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

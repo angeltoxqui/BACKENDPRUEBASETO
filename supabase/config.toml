@@ -416,3 +416,25 @@ entrypoint = "./functions/superadmin_management/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/superadmin_management/*.html" ]
+
+[functions.tenant_user_management]
+enabled = true
+verify_jwt = true
+import_map = "./functions/tenant_user_management/deno.json"
+# Uncomment to specify a custom file path to the entrypoint.
+# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
+entrypoint = "./functions/tenant_user_management/index.ts"
+# Specifies static files to be bundled with the function. Supports glob patterns.
+# For example, if you want to serve static HTML pages in your function:
+# static_files = [ "./functions/tenant_user_management/*.html" ]
+
+[functions.schema_management]
+enabled = true
+verify_jwt = true
+import_map = "./functions/schema_management/deno.json"
+# Uncomment to specify a custom file path to the entrypoint.
+# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
+entrypoint = "./functions/schema_management/index.ts"
+# Specifies static files to be bundled with the function. Supports glob patterns.
+# For example, if you want to serve static HTML pages in your function:
+# static_files = [ "./functions/schema_management/*.html" ]

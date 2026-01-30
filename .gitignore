@@ -53,3 +53,4 @@ WARP.md
 .github/instructions/openmemory.instructions.md
 supabase/*.
 sql/migrations/_legacy_migrations
+api_test/Supabase local test/environments

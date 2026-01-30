@@ -34,8 +34,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (!payload.action) {
     return errorResponse("missing_action", "action is required", 400);
   }
-  if (typeof payload.tenant_id !== "number" || payload.tenant_id < 1) {
-    return errorResponse("invalid_tenant_id", "tenant_id must be a positive number", 400);
+  
+  // Validar tenant_id solo para acciones que lo requieren (no para list)
+  if (payload.action !== "list") {
+    if (typeof payload.tenant_id !== "number" || payload.tenant_id < 1) {
+      return errorResponse("invalid_tenant_id", "tenant_id must be a positive number", 400);
+    }
   }
 
   // Router de acciones
@@ -48,10 +52,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return handlePause(payload);
     case "resume":
       return handleResume(payload);
+    case "list":
+      return handleList(payload);
     default:
       return errorResponse(
         "invalid_action",
-        `Unknown action: ${payload.action}. Valid: create, update, pause, resume`,
+        `Unknown action: ${payload.action}. Valid: create, update, pause, resume, list`,
         400
       );
   }
@@ -216,6 +222,45 @@ async function handleResume(payload: TenantManagementPayload): Promise<Response>
   } as TenantOperationResult);
 }
 
+/**
+ * LIST: Listar todos los tenants con paginación
+ */
+async function handleList(payload: TenantManagementPayload): Promise<Response> {
+  if (payload.action !== "list") return errorResponse("invalid_action", "", 400);
+
+  // TypeScript narrowing - después de la verificación de action, sabemos que es ListTenantsPayload
+  const listPayload = payload as Extract<TenantManagementPayload, { action: "list" }>;
+  const { limit, offset, status } = listPayload;
+
+  const { data, error, status: rpcStatus } = await callRpc("get_tenants", {
+    p_limit: limit || 100,
+    p_offset: offset || 0,
+    p_status: status || null,
+  });
+
+  if (error) {
+    let errorCode = "list_failed";
+    if (error.includes("Invalid status")) errorCode = "invalid_status_filter";
+    
+    return jsonResponse(
+      { 
+        success: false, 
+        action: "list", 
+        error,
+        error_code: errorCode,
+        hint: error.includes("Invalid status") ? "Valid status filters: active, suspended, pending" : undefined
+      } as TenantOperationResult,
+      rpcStatus
+    );
+  }
+
+  return jsonResponse({
+    success: true,
+    action: "list",
+    data,
+  } as TenantOperationResult);
+}
+
 /* To invoke locally:
 
   1. Run `supabase start`
@@ -244,5 +289,11 @@ async function handleResume(payload: TenantManagementPayload): Promise<Response>
     -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
     -H 'Content-Type: application/json' \
     -d '{"action":"resume","tenant_id":1}'
+
+  # LIST
+  curl -X POST 'http://127.0.0.1:54321/functions/v1/tenant_management' \
+    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
+    -H 'Content-Type: application/json' \
+    -d '{"action":"list","limit":50,"offset":0,"status":"active"}'
 
 */

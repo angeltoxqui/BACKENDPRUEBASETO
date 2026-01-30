@@ -18,15 +18,15 @@ headers {
   Cache-Control: no-cache
   Pragma: no-cache
   Connection: keep-alive
-  Autorization: Bearer sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz
+  Autorization: Bearer {{service_api_key}}
 }
 
 body:json {
   {
-    "action": "create",
-    "tenant_id": 5,
-    "name": "Test Store 5",
-    "plan": "plus"
+    "action":"update",
+    "tenant_id":3,
+    "name": "Update test store 1",
+    "plan":"pro"
   }
 }
 
