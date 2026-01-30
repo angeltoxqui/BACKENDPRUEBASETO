@@ -157,6 +157,8 @@ Fase 2 — Preparación Completa de Base de Datos + Edge Functions
 
 **Estado: ✅ COMPLETADO (29 Ene 2026)**
 
+- Nota: RPCs CRUD para `public.tenants` fueron implementados y validados localmente (incluye `create_store_tenant`, `update_store_tenant`, `pause_store_tenant`, `resume_store_tenant`). RPCs para `superadmins` y para las demás tablas siguen pendientes y deben seguir el mismo patrón de implementación.
+
 **Migraciones aplicadas:**
 - `20260128190230_add_rpc_create_store_tenant.sql` — RPC inicial
 - `20260128190240_add_rpc_manage_superadmins.sql` — RPC para superadmins

@@ -1,11 +1,11 @@
 meta {
-  name: resume tenant
+  name: create tenant
   type: http
-  seq: 5
+  seq: 1
 }
 
 post {
-  url: http://127.0.0.1:54321/functions/v1/tenant_management
+  url: http://127.0.0.1:54321/functions/v1/superadmin_management
   body: json
   auth: inherit
 }
@@ -23,9 +23,10 @@ headers {
 
 body:json {
   {
-    "action":"pause",
-    "tenant_id":1,
-    "reason":"Non-payment"
+    "action": "create",
+    "tenant_id": 2,
+    "name": "Test Store 2",
+    "plan": "basic"
   }
 }
 

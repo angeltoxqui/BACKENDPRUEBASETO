@@ -103,3 +103,74 @@ export function errorResponse(
 ): Response {
   return jsonResponse({ error, message }, status);
 }
+
+// ============================================================================
+// SUPERADMIN MANAGEMENT TYPES
+// ============================================================================
+
+/**
+ * Acciones disponibles para superadmin-management
+ */
+export type SuperadminAction = "create" | "update" | "pause" | "resume";
+
+/**
+ * Payload base para todas las acciones de superadmin
+ */
+export interface SuperadminActionPayload {
+  action: SuperadminAction;
+  user_id: string; // UUID string
+}
+
+/**
+ * Payload para crear superadmin
+ */
+export interface CreateSuperadminPayload extends SuperadminActionPayload {
+  action: "create";
+  email?: string;
+}
+
+/**
+ * Payload para actualizar superadmin
+ */
+export interface UpdateSuperadminPayload extends SuperadminActionPayload {
+  action: "update";
+  email?: string;
+  is_active?: boolean;
+}
+
+/**
+ * Payload para pausar superadmin
+ */
+export interface PauseSuperadminPayload extends SuperadminActionPayload {
+  action: "pause";
+  reason?: string;
+}
+
+/**
+ * Payload para reanudar superadmin
+ */
+export interface ResumeSuperadminPayload extends SuperadminActionPayload {
+  action: "resume";
+}
+
+/**
+ * Union type de todos los payloads de superadmin posibles
+ */
+export type SuperadminManagementPayload =
+  | CreateSuperadminPayload
+  | UpdateSuperadminPayload
+  | PauseSuperadminPayload
+  | ResumeSuperadminPayload;
+
+/**
+ * Respuesta estándar de las operaciones de superadmin
+ */
+export interface SuperadminOperationResult {
+  success: boolean;
+  action: SuperadminAction;
+  user_id: string;
+  data?: Record<string, unknown>;
+  error?: string;
+  error_code?: string;
+  hint?: string;
+}

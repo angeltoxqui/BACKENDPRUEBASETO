@@ -52,6 +52,39 @@ Se registró esta decisión aquí según el flujo OpenMemory: actualizar `openme
 	- Tests existentes que apuntan a `/api/v1/inventory/*`, `/api/v1/tables/*`, `/api/v1/orders/*` fueron migrados a `authed_client`.
 	- Smoke test nuevo: `backend/tests/unit/test_protected_auth_smoke.py` valida “sin auth → 401/403” y “con override → 200”.
 
+## [Memory] Tenant RPCs & Provisioning (2026-01-29)
+
+- **Type:** implementation, project_info
+- **Summary:** Se implementaron y validadaron las funciones RPC (SECURITY DEFINER) necesarias para el CRUD/lifecycle de `public.tenants` y la función de provisioning que crea el schema tenant y aplica la plantilla de tablas.
+- **What was implemented:**
+	- `create_store_tenant(p_tenant_id BIGINT, p_name text, p_plan text, ...)` → retorna `jsonb` con metadata y crea el schema tenant usando `apply_tenant_template()`.
+	- `update_store_tenant(p_tenant_id BIGINT, p_name text, p_plan text, p_meta jsonb)` → actualiza metadata y retorna `jsonb`.
+	- `pause_store_tenant(p_tenant_id BIGINT, p_reason text)` → valida estado actual y marca `suspended`.
+	- `resume_store_tenant(p_tenant_id BIGINT)` → valida estado y marca `active`.
+	- `apply_tenant_template(p_schema_name text)` → crea las tablas tenant dentro del schema (plantilla de 9 tablas) y seeds básicos.
+	- `tenants_block_schema_mutation()` ajustada para no verificar `schema_name` generado (evita P0001 al re-ejecutar provisioning).
+- **Files (workspace-relative):**
+	- `sql/rcps/create_store_tenant.sql`
+	- `sql/rcps/update_store_tenant.sql`
+	- `sql/rcps/pause_store_tenant.sql`
+	- `sql/rcps/resume_store_tenant.sql`
+	- `sql/templates/tenant_schema_template.sql`
+	- `sql/helpers/functions.sql` (trigger fix)
+	- `supabase/functions/_shared/supabase-client.ts` (ESM import fix)
+	- `supabase/functions/tenant_management/index.ts` (Edge Function integration: create/update/pause/resume)
+- **Decisions & rationale:**
+	- Consistencia: `tenant_id` usa `BIGINT` en tablas y RPCs para evitar ambigüedades de overload en Postgres.
+	- Respuesta RPC: retornar `jsonb` facilita el manejo de resultados y errores desde Edge Functions.
+	- Se removió la acción `delete` del flujo por decisión de producto; se añadieron migraciones para eliminar artefactos de `delete`.
+- **Pending / Next actions:**
+	1. Implementar RPCs CRUD para `public.superadmins` (upsert/create/delete/verify) con la misma convención (`BIGINT` donde aplique) y tests unitarios/integración.
+	2. Crear RPCs para otras tablas públicas (`tenant_users`, `schema_migration_history`) y aplicar migraciones en `supabase/migrations/`.
+	3. Ejecutar pruebas end-to-end: `supabase functions serve` + probar `tenant_management` actions y validar `public.tenants` y schemas creados.
+
+	- Plan inmediato: Generar las Edge Functions y el CRUD para `superadmins` mañana (implementación de RPCs + endpoints/Edge Functions que los invoquen, y tests básicos). 
+
+> Memoria adicional: se creó un archivo de memoria detallado en `openmemory/memory_tenant_rpcs_2026-01-29.md` con pasos, archivos y decisiones (referencia interna).
+
 
 ## [Implementation] Refactor `manage.py` — Simplified CLI (2026-01-29)
 
