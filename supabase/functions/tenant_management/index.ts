@@ -149,8 +149,21 @@ async function handlePause(payload: TenantManagementPayload): Promise<Response> 
   });
 
   if (error) {
+    // Better error categorization
+    let errorCode = "pause_failed";
+    if (error.includes("does not exist")) errorCode = "tenant_not_found";
+    if (error.includes("already suspended")) errorCode = "already_suspended";
+    if (error.includes("must be active")) errorCode = "not_active";
+    
     return jsonResponse(
-      { success: false, action: "pause", tenant_id, error } as TenantOperationResult,
+      { 
+        success: false, 
+        action: "pause", 
+        tenant_id, 
+        error,
+        error_code: errorCode,
+        hint: error.includes("already suspended") ? "Tenant is already suspended, no action needed" : undefined
+      } as TenantOperationResult,
       status
     );
   }
@@ -176,8 +189,21 @@ async function handleResume(payload: TenantManagementPayload): Promise<Response>
   });
 
   if (error) {
+    // Better error categorization
+    let errorCode = "resume_failed";
+    if (error.includes("does not exist")) errorCode = "tenant_not_found";
+    if (error.includes("already active")) errorCode = "already_active";
+    if (error.includes("must be suspended")) errorCode = "not_suspended";
+    
     return jsonResponse(
-      { success: false, action: "resume", tenant_id, error } as TenantOperationResult,
+      { 
+        success: false, 
+        action: "resume", 
+        tenant_id, 
+        error,
+        error_code: errorCode,
+        hint: error.includes("already active") ? "Tenant is already active, no action needed" : undefined
+      } as TenantOperationResult,
       status
     );
   }
