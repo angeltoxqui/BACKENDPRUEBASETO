@@ -54,3 +54,4 @@ WARP.md
 supabase/*.
 sql/migrations/_legacy_migrations
 api_test/Supabase local test/environments
+supabase/functions/_deprecated/

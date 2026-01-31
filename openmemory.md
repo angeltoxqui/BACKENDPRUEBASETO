@@ -76,12 +76,19 @@ Se registró esta decisión aquí según el flujo OpenMemory: actualizar `openme
 	- Consistencia: `tenant_id` usa `BIGINT` en tablas y RPCs para evitar ambigüedades de overload en Postgres.
 	- Respuesta RPC: retornar `jsonb` facilita el manejo de resultados y errores desde Edge Functions.
 	- Se removió la acción `delete` del flujo por decisión de producto; se añadieron migraciones para eliminar artefactos de `delete`.
-- **Pending / Next actions:**
-	1. Implementar RPCs CRUD para `public.superadmins` (upsert/create/delete/verify) con la misma convención (`BIGINT` donde aplique) y tests unitarios/integración.
-	2. Crear RPCs para otras tablas públicas (`tenant_users`, `schema_migration_history`) y aplicar migraciones en `supabase/migrations/`.
-	3. Ejecutar pruebas end-to-end: `supabase functions serve` + probar `tenant_management` actions y validar `public.tenants` y schemas creados.
+- **COMPLETED Actions (January 2026):**
+	✅ Implementar RPCs CRUD para `public.superadmins` (create/update/pause/resume/list) - DONE
+	✅ Crear RPCs para otras tablas públicas (`tenant_users`, `schema_migration_history`) - DONE
+	✅ Generar todas las Edge Functions para CRUD completo - DONE
+	✅ Aplicar todas las migraciones en `supabase/migrations/` - 47 migrations applied
+	✅ Resolver Edge Functions boot errors y problemas de tipos TypeScript - DONE
 
-	- Plan inmediato: Generar las Edge Functions y el CRUD para `superadmins` mañana (implementación de RPCs + endpoints/Edge Functions que los invoquen, y tests básicos). 
+- **Next Phase Ready:**
+	1. Implementar FastAPI proxy endpoints usando `edge_client.py` pattern
+	2. Refactorizar routers existentes para delegar a Edge Functions
+	3. Simplificar middleware FastAPI (mantener solo CORS + tenant routing)
+	4. Tests de integración completos con Edge Functions reales
+	5. Documentación final y deploy a producción 
 
 > Memoria adicional: se creó un archivo de memoria detallado en `openmemory/memory_tenant_rpcs_2026-01-29.md` con pasos, archivos y decisiones (referencia interna).
 
@@ -194,6 +201,87 @@ Estas PBIs están en `.github/plans/tasks/` y referenciadas en `PRD` para la pr�
 
 - **Documentación adicional creada:**
 	- `docs/routers_shims.md`: explica el propósito de los paquetes shim (`products`, `orders`, `inventory`, `cashier`), buenas prácticas (`__all__ = ["router"]`) y el flujo recomendado para su eliminación.
+
+## [Memory] COMPREHENSIVE IMPLEMENTATION — Supabase CLI + Edge Functions + All RPCs (January 2026)
+
+- **Type:** implementation, project_info
+- **Date Range:** 2026-01-28 to 2026-01-30
+- **Summary:** Massive implementation sprint completing the full Supabase CLI integration plan with all database migrations, RPC functions, Edge Functions, and comprehensive CRUD operations across all management domains.
+
+### Phase 2 COMPLETED: Database Migrations + RPC Functions
+
+**All Migrations Applied (47 total):**
+- **Base Tables:** `tenants`, `superadmins`, `tenant_users`, `schema_migration_history` + RLS policies
+- **Helper Functions:** `set_updated_at()`, `tenants_block_schema_mutation()` with triggers
+- **Tenant Schema Template:** `apply_tenant_template()` creating 9 tables per tenant
+- **Complete RPC Suite:** 25+ SECURITY DEFINER functions for all CRUD operations
+
+**RPC Functions by Domain:**
+1. **Tenant Management:** `create_store_tenant`, `update_store_tenant`, `pause_store_tenant`, `resume_store_tenant`, `get_tenants`
+2. **Superadmin Management:** `create_superadmin`, `update_superadmin`, `pause_superadmin`, `resume_superadmin`, `get_superadmins`
+3. **Tenant User Management:** `create_tenant_user`, `update_tenant_user`, `pause_tenant_user`, `resume_tenant_user`, `get_tenant_users`
+4. **Schema Migration Management:** `record_schema_migration`, `get_schema_migrations`
+
+**Key Technical Achievements:**
+- Consistent `BIGINT` usage for all ID parameters (avoiding Postgres overload ambiguity)
+- `jsonb` return types for structured responses from Edge Functions
+- Comprehensive input validation and error handling
+- `SECURITY DEFINER` pattern with `SET search_path = public` for security
+- Complete audit trail with `created_at`, `updated_at`, `created_by`, `updated_by`
+
+### Phase 3 COMPLETED: Edge Functions Implementation
+
+**5 Edge Functions Created:**
+1. **`provisioning/`** - Tenant schema creation and provisioning workflows
+2. **`tenant_management/`** - Full CRUD for tenant lifecycle (create/update/pause/resume/list)
+3. **`superadmin_management/`** - Full CRUD for superadmin management
+4. **`tenant_user_management/`** - Full CRUD for tenant user management
+5. **`schema_management/`** - Migration tracking and schema status
+
+**Shared Type System:**
+- **`_shared/types.ts`** - Centralized type definitions
+- **`_shared/supabase-client.ts`** - Reusable Supabase client with service_role
+- **Domain-specific types:** `types_tenant_management.ts`, `types_superadmin_management.ts`, etc.
+- **Comprehensive validation patterns** with conditional field requirements
+
+### Phase 4 COMPLETED: TypeScript Type Safety + Boot Error Fixes
+
+**Critical Fixes Applied:**
+- **Import Resolution:** Fixed incorrect imports from non-existent files to actual type files
+- **Optional Field Types:** Made `tenant_id`, `user_id` optional in base types, required only for specific actions
+- **Type Narrowing:** Replaced unsafe `as any` casts with proper `Extract<>` utility types
+- **Conditional Validations:** Action-based validation (e.g., `list` actions don't require specific IDs)
+
+**Type Safety Patterns Established:**
+```typescript
+// Conditional validation pattern
+if (payload.action !== "list") {
+  if (!payload.tenant_id || typeof payload.tenant_id !== "number") {
+    return errorResponse("invalid_tenant_id", "tenant_id required for this action", 400);
+  }
+}
+```
+
+### Files Created/Modified (Key Highlights):
+**Migrations:** `supabase/migrations/` - 47 migration files from `20260128*` to `20260130*`
+**RPC Sources:** `sql/rcps/*.sql` - 25+ RPC function definitions
+**Edge Functions:** `supabase/functions/*/index.ts` - 5 complete Edge Functions
+**Shared Types:** `supabase/functions/_shared/` - Type system and client utilities
+**Schema Template:** `sql/templates/tenant_schema_template.sql` - Complete 9-table tenant schema
+
+### Testing & Validation Status:
+- **Local Supabase CLI:** All migrations applied successfully with `supabase migration up`
+- **Edge Functions Boot:** All functions boot without "Worker failed to boot" errors
+- **RPC Functions:** Tested via Bruno API collections and direct SQL calls
+- **Type Safety:** TypeScript compilation clean, no import map errors
+
+### Next Phase Ready: Backend FastAPI Integration
+- Edge Functions operational and ready for FastAPI proxy endpoints
+- Complete RPC coverage for all CRUD operations
+- Type-safe API contracts established
+- Ready to implement `backend/app/core/edge_client.py` delegation pattern
+
+---
 
 ## [Debug] Fix: Edge Functions Worker Boot Errors + TypeScript Type Issues (2026-01-30)
 

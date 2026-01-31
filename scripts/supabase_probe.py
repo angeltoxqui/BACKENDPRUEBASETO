@@ -3,6 +3,7 @@
 This script DOES NOT print secrets. It prints status summaries and safe metadata.
 """
 
+# TODO: Revisar y refactor este script para que use supabase-py si es posible.
 import os
 import json
 from urllib import request, error

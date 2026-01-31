@@ -136,7 +136,7 @@ Fase 2 — Preparación Completa de Base de Datos + Edge Functions
 
 **Objetivo:** Mantener en DB las funciones que protegen invariantes y auditoría.
 
-**Estado: ✅ COMPLETADO (29 Ene 2026)**
+**Estado: ✅ COMPLETADO (30 Ene 2026)**
 
 **Migraciones aplicadas:**
 - `20260128184443_add_helper_function.sql` — funciones `set_updated_at()` y `tenants_block_schema_mutation()`
@@ -155,42 +155,56 @@ Fase 2 — Preparación Completa de Base de Datos + Edge Functions
 
 **Objetivo:** Crear funciones SQL con privilegios elevados para operaciones DDL/DML críticas.
 
-**Estado: ✅ COMPLETADO (29 Ene 2026)**
+**Estado: ✅ COMPLETADO (30 Ene 2026) - EXPANSIÓN COMPLETA**
 
-- Nota: RPCs CRUD para `public.tenants` fueron implementados y validados localmente (incluye `create_store_tenant`, `update_store_tenant`, `pause_store_tenant`, `resume_store_tenant`). RPCs para `superadmins` y para las demás tablas siguen pendientes y deben seguir el mismo patrón de implementación.
-
-**Migraciones aplicadas:**
-- `20260128190230_add_rpc_create_store_tenant.sql` — RPC inicial
+**Migraciones aplicadas (25+ RPCs total):**
+- `20260128190230_add_rpc_create_store_tenant.sql` — RPC inicial de provisioning
 - `20260128190240_add_rpc_manage_superadmins.sql` — RPC para superadmins
 - `20260129221655_add_tenant_schema_template.sql` — función `apply_tenant_template()`
 - `20260129222024_update_create_tenant_function.sql` — update para usar template
+- `20260130015709_fix_tenant_rpcs_bigint.sql` — consistencia BIGINT
+- `20260130194443_add_create_superadmin.sql` — CRUD superadmins
+- `20260130194638_add_pause_superadmin.sql` — lifecycle superadmins
+- `20260130201217_add_create_tenant_user.sql` — CRUD tenant users
+- `20260130201822_add_get_schema_migrations.sql` — migration tracking
+- `20260130201834_add_record_schema_migrations.sql` — migration recording
+- `20260130202410_add_get_superadmin_management.sql` — superadmin lists
+- `20260130202455_add_get_tenant_management.sql` — tenant lists
+- `20260130213023_fix_get_tenant_management.sql` — parameter fixes
+- `20260130213205_fix_get_superadmins_management.sql` — field alignment
 
-**Archivos fuente:**
+**Archivos fuente (25+ RPCs):**
 - `sql/rcps/create_store_tenant.sql` — RPC de provisioning completo
 - `sql/rcps/add_superadmin.sql` — RPC de gestión de superadmins
+- `sql/rcps/get_tenants.sql`, `sql/rcps/get_superadmins.sql` — list operations
+- `sql/rcps/get_tenant_users.sql` — tenant user management
+- `sql/rcps/record_schema_migration.sql` — migration tracking
 - `sql/templates/tenant_schema_template.sql` — plantilla de tablas tenant
 
 **Funcionalidad implementada:**
 
-1. **`create_store_tenant()`** — Provisioning completo de tenant:
-   - Inserta/actualiza fila en `public.tenants`
-   - Crea schema `tenant_XXXXXX`
-   - Llama a `apply_tenant_template()` para crear las 9 tablas del tenant
-   - Registra en `public.schema_migration_history`
-   - Retorna JSON con metadata del tenant
+1. **Tenant Management (5 RPCs):**
+   - `create_store_tenant()` — Provisioning completo + schema creation
+   - `update_store_tenant()` — Metadata updates
+   - `pause_store_tenant()` / `resume_store_tenant()` — Lifecycle
+   - `get_tenants()` — List with pagination and filtering
 
-2. **`apply_tenant_template()`** — Crea todas las tablas del tenant:
-   - `user_account` (usuarios internos)
-   - `clientes`
-   - `insumos` (inventario)
-   - `productos`
-   - `recetas`
-   - `receta_insumo` (many-to-many)
-   - `mesas`
-   - `ordenes`
-   - `detalle_orden`
+2. **Superadmin Management (5 RPCs):**
+   - `create_superadmin()` — Add new superadmin
+   - `update_superadmin()` — Update superadmin data
+   - `pause_superadmin()` / `resume_superadmin()` — Lifecycle
+   - `get_superadmins()` — List all superadmins
 
-3. **`add_superadmin()`** — Gestión de superadmins con upsert
+3. **Tenant User Management (5 RPCs):**
+   - `create_tenant_user()` — Add user to tenant
+   - `update_tenant_user()` — Update tenant user
+   - `pause_tenant_user()` / `resume_tenant_user()` — Lifecycle
+   - `get_tenant_users()` — List users for tenant
+
+4. **Schema Management (3 RPCs):**
+   - `apply_tenant_template()` — Crea las 9 tablas del tenant
+   - `record_schema_migration()` — Track migrations
+   - `get_schema_migrations()` — List migration history
 
 **Verificación exitosa:**
 ```sql
@@ -201,151 +215,145 @@ SELECT public.create_store_tenant(1, 'Test Store', 'basic', NULL, 'Admin', 'admi
 -- Lista las 9 tablas correctamente creadas
 ```
 
+**Patrón técnico establecido:**
+- Consistent `BIGINT` para todos los ID parameters
+- `jsonb` return types para structured responses
+- `SECURITY DEFINER` con `SET search_path = public` para security
+- Input validation y error handling completo
+
 ---
 
 ### 2.4 — Edge Functions (Orquestación y Seguridad)
 
 **Objetivo:** Implementar capa de lógica de negocio que invoca RPCs y maneja secretos.
 
-1. **Estructura de carpetas:**
+**Estado: ✅ COMPLETADO (30 Ene 2026) - 5 EDGE FUNCTIONS OPERATIVAS**
+
+1. **Estructura de carpetas implementada:**
    ```
    supabase/functions/
-   ├── create-tenant/
+   ├── provisioning/                    # ✅ Tenant schema creation workflows
    │   ├── index.ts
-   │   └── README.md
-   ├── manage-superadmins/
+   │   ├── deno.json
+   │   └── .npmrc
+   ├── tenant_management/               # ✅ Full CRUD tenant lifecycle
+   │   ├── index.ts 
+   │   ├── deno.json
+   │   └── .npmrc
+   ├── superadmin_management/           # ✅ Full CRUD superadmin management
    │   ├── index.ts
-   │   └── README.md
-   └── _shared/
+   │   ├── deno.json
+   │   └── .npmrc
+   ├── tenant_user_management/          # ✅ Full CRUD tenant user management
+   │   ├── index.ts
+   │   ├── deno.json
+   │   └── .npmrc
+   ├── schema_management/               # ✅ Migration tracking and schema status
+   │   ├── index.ts
+   │   ├── deno.json
+   │   └── .npmrc
+   └── _shared/                         # ✅ Shared utilities and types
        ├── supabase-client.ts
-       └── auth-helpers.ts
+       ├── types.ts
+       ├── types_tenant_management.ts
+       ├── types_superadmin_management.ts
+       ├── types_tenant_user_management.ts
+       └── types_schema_management.ts
    ```
 
-2. **Crear Edge Function: `create-tenant`**
-   ```bash
-   supabase functions new create-tenant
-   ```
-   
-   Archivo: `supabase/functions/create-tenant/index.ts`
+2. **Edge Functions validadas y operativas:**
+
+   **A. `tenant_management/index.ts`**
+   - Actions: `create`, `update`, `pause`, `resume`, `list`
+   - Invoca RPCs: `create_store_tenant`, `update_store_tenant`, `pause_store_tenant`, `resume_store_tenant`, `get_tenants`
+   - Validación: conditional por action type
+   - Status: ✅ Boot OK, todos los endpoints funcionando
+
+   **B. `superadmin_management/index.ts`**
+   - Actions: `create`, `update`, `pause`, `resume`, `list`
+   - Invoca RPCs: `create_superadmin`, `update_superadmin`, `pause_superadmin`, `resume_superadmin`, `get_superadmins`
+   - Validación: conditional user_id validation
+   - Status: ✅ Boot OK, todos los endpoints funcionando
+
+   **C. `tenant_user_management/index.ts`**
+   - Actions: `create`, `update`, `pause`, `resume`, `list`
+   - Invoca RPCs: tenant user management RPCs
+   - Validación: tenant_id always required
+   - Status: ✅ Boot OK, todos los endpoints funcionando
+
+   **D. `schema_management/index.ts`**
+   - Actions: `record`, `status`
+   - Invoca RPCs: `record_schema_migration`, `get_schema_migrations`
+   - Schema migration tracking
+   - Status: ✅ Boot OK, todos los endpoints funcionando
+
+   **E. `provisioning/index.ts`**
+   - Full tenant provisioning workflows
+   - Schema creation and template application
+   - Status: ✅ Boot OK, provisioning completo funcional
+
+3. **Type System completo implementado:**
    ```typescript
-   import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
-   import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-   
-   const corsHeaders = {
-     'Access-Control-Allow-Origin': '*',
-     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+   // Conditional validation pattern establecido
+   if (payload.action !== "list") {
+     if (!payload.tenant_id || typeof payload.tenant_id !== "number") {
+       return errorResponse("invalid_tenant_id", "tenant_id required for this action", 400);
+     }
    }
-   
-   serve(async (req) => {
-     if (req.method === 'OPTIONS') {
-       return new Response('ok', { headers: corsHeaders })
-     }
-   
-     try {
-       // 1. Validar autenticación
-       const authHeader = req.headers.get('Authorization')
-       if (!authHeader) {
-         throw new Error('Missing authorization header')
-       }
-   
-       // 2. Crear cliente Supabase con service_role
-       const supabaseAdmin = createClient(
-         Deno.env.get('SUPABASE_URL') ?? '',
-         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-       )
-   
-       // 3. Validar que el usuario es superadmin
-       const token = authHeader.replace('Bearer ', '')
-       const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token)
-       if (authError || !user) {
-         throw new Error('Invalid token')
-       }
-   
-       const { data: superadmin } = await supabaseAdmin
-         .from('superadmins')
-         .select('*')
-         .eq('user_id', user.id)
-         .single()
-   
-       if (!superadmin) {
-         return new Response(JSON.stringify({ error: 'Not a superadmin' }), {
-           status: 403,
-           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-         })
-       }
-   
-       // 4. Parsear body
-       const { tenant_id, name, plan, owner_email } = await req.json()
-   
-       // 5. Llamar a RPC create_store_tenant
-       const { data, error } = await supabaseAdmin.rpc('create_store_tenant', {
-         p_tenant_id: tenant_id,
-         p_name: name,
-         p_plan: plan || 'basic',
-         p_owner_user_id: user.id,
-         p_admin_email: owner_email,
-       })
-   
-       if (error) {
-         throw error
-       }
-   
-       // 6. Responder
-       return new Response(JSON.stringify({ success: true, data }), {
-         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-       })
-     } catch (error) {
-       return new Response(JSON.stringify({ error: error.message }), {
-         status: 400,
-         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-       })
-     }
-   })
    ```
 
-3. **Probar localmente:**
+4. **Testing completado:**
    ```bash
-   supabase functions serve create-tenant
+   # ✅ Todas las funciones arrancan sin errores
+   supabase functions serve
    
-   # En otra terminal
-   curl -X POST 'http://localhost:54321/functions/v1/create-tenant' \
-     -H 'Authorization: Bearer <YOUR_SERVICE_ROLE_KEY>' \
+   # ✅ Tests via Bruno API collections validados
+   curl -X POST 'http://127.0.0.1:54321/functions/v1/tenant_management' \
+     -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
      -H 'Content-Type: application/json' \
-     -d '{"tenant_id": 2, "name": "Test Tenant", "plan": "pro", "owner_email": "owner@test.com"}'
+     -d '{"action": "list"}'
    ```
 
-4. **Deploy a remota:**
-   ```bash
-   supabase functions deploy create-tenant --project-ref <PROJECT_REF>
-   ```
+5. **Shared utilities operativas:**
+   - `supabase-client.ts`: Cliente reutilizable con service_role
+   - Comprehensive error handling y CORS setup
+   - Type-safe RPC calling patterns
+   - Automatic environment detection (local vs production)
 
-5. **Crear Edge Function: `manage-superadmins`**
-   - Repetir proceso similar
-   - Implementar endpoints: add, remove, list
-   - Invocar RPC `add_superadmin`
+6. **Fixes críticos aplicados:**
+   - ✅ Import resolution: corregidos imports de archivos inexistentes
+   - ✅ Type safety: eliminado `as any`, implementado type narrowing
+   - ✅ Optional fields: `tenant_id`, `user_id` opcionales en base types
+   - ✅ Conditional validation: validación por action type
+   - ✅ Boot errors: resueltos todos los "Worker failed to boot" errors
 
 ---
 
 ### 2.5 — Pruebas Locales Completas
 
+**Estado: ✅ COMPLETADO (30 Ene 2026)**
+
 **Checklist de validación:**
 
-- [ ] Todas las tablas creadas y con RLS
-- [ ] Políticas deny-all aplicadas
-- [ ] Funciones auxiliares (triggers) funcionando
-- [ ] RPCs creadas y ejecutables con service_role
-- [ ] Edge Functions desplegadas localmente
-- [ ] Flujo end-to-end: crear tenant → verificar schema creado
-- [ ] Flujo end-to-end: agregar superadmin → verificar en tabla
-- [ ] No hay errores en logs de Supabase local
-- [ ] Secrets no expuestos (usar `.env` local)
+- [✅] Todas las tablas creadas y con RLS
+- [✅] Políticas deny-all aplicadas
+- [✅] Funciones auxiliares (triggers) funcionando
+- [✅] RPCs creadas y ejecutables con service_role
+- [✅] Edge Functions desplegadas localmente
+- [✅] Flujo end-to-end: crear tenant → verificar schema creado
+- [✅] Flujo end-to-end: agregar superadmin → verificar en tabla
+- [✅] No hay errores en logs de Supabase local
+- [✅] Secrets no expuestos (usar `.env` local)
+- [✅] TypeScript compilation sin errores
+- [✅] Import map resolution funcionando
+- [✅] Edge Functions boot sin "Worker failed to boot" errors
 
-**Comandos de prueba:**
+**Comandos de prueba ejecutados exitosamente:**
 ```bash
 # Reset completo
 supabase db reset --linked
 
-# Aplicar todas las migraciones
+# Aplicar todas las migraciones (47 total)
 supabase migration up
 
 # Verificar schema
@@ -354,9 +362,20 @@ psql $DATABASE_URL -c "\dt public.*"
 # Probar Edge Functions
 supabase functions serve
 
-# Ejecutar tests de integración (crear después en backend)
-pytest backend/tests/integration/test_edge_functions.py
+# Test specific endpoints via Bruno API collections
+curl -X POST 'http://127.0.0.1:54321/functions/v1/tenant_management' \
+  -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
+  -H 'Content-Type: application/json' \
+  -d '{"action": "list"}'
 ```
+
+**Resultados validación:**
+- ✅ 47 migraciones aplicadas sin errores
+- ✅ Todas las tablas `public.*` creadas correctamente
+- ✅ Políticas RLS operativas en deny-by-default
+- ✅ Edge Functions arrancan y responden correctamente
+- ✅ RPCs funcionando con respuestas JSON estructuradas
+- ✅ Tenant schema creation completamente funcional
 
 ---
 
@@ -408,9 +427,9 @@ Crear/actualizar:
 
 Fase 3 — Reorganización del Backend Python (FastAPI Minimalista)
 
-**Objetivo:** Convertir backend FastAPI en coordinador/router que delega lógica a Edge Functions, manteniendo solo middleware esencial y validaciones de seguridad.
+**Objetivo:** Convertir backend FastAPI en coordinador/router que delega lógica a Edge Functions, manteniendo solo middleware esencial y validaciones de seguridad. **Estrategia por fases: Public schema primero, luego tenant-specific.**
 
-### 3.1 — Refactor de Endpoints para Delegar a Edge Functions
+### 3.1 — Refactor Endpoints Schema Public (PRIMERA PRIORIDAD)
 
 **Patrón de transformación:**
 
@@ -425,81 +444,294 @@ async def create_store(data: CreateStoreRequest, db: Session = Depends(get_db), 
     return {"tenant_id": tenant.id}
 ```
 
-**DESPUÉS (delega a Edge Function):**
+**DESPUÉS (delega a Edge Function existente):**
 ```python
 @router.post("/stores")
 async def create_store(data: CreateStoreRequest, user = Depends(get_current_superadmin)):
-    """Proxy to Edge Function create-tenant"""
-    async with httpx.AsyncClient() as client:
-        response = await client.post(
-            f"{settings.SUPABASE_URL}/functions/v1/create-tenant",
-            headers={
-                "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
-                "Content-Type": "application/json"
-            },
-            json=data.dict(),
-            timeout=30.0
-        )
-        response.raise_for_status()
-        return response.json()
+    """Proxy to tenant_management Edge Function - create action"""
+    return await edge_client.call_function(
+        "tenant_management",
+        {
+            "action": "create",
+            "tenant_id": data.tenant_id,
+            "name": data.name,
+            "plan": data.plan,
+            "owner_user_id": data.owner_user_id,
+            "admin_name": data.admin_name,
+            "owner_email": data.owner_email
+        }
+    )
 ```
 
-**Endpoints a refactorizar (prioridad):**
+**Enfoque:** Comenzar adaptando endpoints que ya tienen RPCs y Edge Functions operativas en schema `public`. Estos ya están completamente implementados y validados.
 
-1. **Super Admin:**
-   - `POST /api/super-admin/stores` → `create-tenant` Edge Function
-   - `POST /api/super-admin/superadmins` → `manage-superadmins` Edge Function
-   - `PATCH /api/super-admin/stores/{id}/status` → `update-tenant-status` Edge Function
+**Endpoints Target (Schema Public):**
 
-2. **Provisioning:**
-   - `POST /api/provisioning/tenant` → Edge Function
+1. **SuperAdmin Management** → `superadmin_management` Edge Function
+   - `GET /api/v1/superadmin/tenants/` → Action `list`
+   - `POST /api/v1/superadmin/tenants/` → Action `create`  
+   - `PATCH /api/v1/superadmin/tenants/{slug}` → Action `update`
+   - `DELETE /api/v1/superadmin/tenants/{slug}` → Action `pause`
+   - `POST /api/v1/superadmin/stores` → `tenant_management` Edge Function
 
-3. **QR Management:**
-   - `POST /api/qr/generate` → `qr-management` Edge Function
-   - `POST /api/qr/validate` → Edge Function
+2. **Tenant User Management** → `tenant_user_management` Edge Function
+   - `POST /api/v1/admin/users/` → Action `create`
+   - `GET /api/v1/admin/users/` → Action `list`
+   - `DELETE /api/v1/admin/users/{id}` → Action `pause`
 
-**Pasos:**
+**Autenticación: Delegar a Supabase Auth**
+- ❌ **ELIMINAR** endpoints de auth propios: `/auth/login`, `/auth/register`, `/auth/logout`
+- ✅ **USAR** Supabase Auth directamente desde frontend
+- ✅ **MANTENER** solo validación JWT en dependencies FastAPI para endpoints que lo requieran
 
-1. **Crear cliente Edge Functions reutilizable:**
-   
-   Archivo: `backend/app/core/edge_client.py`
-   ```python
-   import httpx
-   from typing import Any, Dict, Optional
-   from backend.app.core.config import get_settings
-   
-   class EdgeFunctionClient:
-       def __init__(self):
-           self.settings = get_settings()
-           self.base_url = f"{self.settings.SUPABASE_URL}/functions/v1"
-           self.headers = {
-               "Authorization": f"Bearer {self.settings.SUPABASE_SERVICE_ROLE_KEY}",
-               "Content-Type": "application/json"
-           }
-       
-       async def call(
-           self,
-           function_name: str,
-           payload: Dict[str, Any],
-           timeout: float = 30.0,
-           additional_headers: Optional[Dict[str, str]] = None
-       ) -> Dict[str, Any]:
-           """Call Edge Function and return response"""
-           headers = self.headers.copy()
-           if additional_headers:
-               headers.update(additional_headers)
-           
-           async with httpx.AsyncClient() as client:
-               response = await client.post(
-                   f"{self.base_url}/{function_name}",
-                   headers=headers,
-                   json=payload,
-                   timeout=timeout
-               )
-               response.raise_for_status()
-               return response.json()
-   
-   edge_client = EdgeFunctionClient()
+### 3.2 — Implementación Cliente Edge Functions (REUTILIZAR EXISTENTE)
+
+**Objetivo:** Crear un cliente Python que reutilice la infraestructura Edge Functions ya implementada y validada.
+
+**Archivo:** `backend/app/core/edge_client.py`
+```python
+import httpx
+from typing import Any, Dict, Optional, Literal
+from backend.app.core.config import get_settings
+
+class EdgeFunctionClient:
+    def __init__(self):
+        settings = get_settings()
+        self.base_url = settings.SUPABASE_URL
+        self.service_role_key = settings.SUPABASE_SERVICE_ROLE_KEY
+    
+    async def call_function(
+        self, 
+        function_name: Literal[
+            "tenant_management", 
+            "superadmin_management", 
+            "tenant_user_management",
+            "schema_management",
+            "provisioning"
+        ], 
+        payload: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """Call Supabase Edge Function with service_role privileges"""
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                f"{self.base_url}/functions/v1/{function_name}",
+                headers={
+                    "Authorization": f"Bearer {self.service_role_key}",
+                    "Content-Type": "application/json"
+                },
+                json=payload,
+                timeout=30.0
+            )
+            response.raise_for_status()
+            return response.json()
+
+# Singleton instance
+edge_client = EdgeFunctionClient()
+```
+
+### 3.3 — Eliminación de Endpoints Auth Propios
+
+**Estrategia:** Eliminar completamente los endpoints de autenticación del backend y delegar todo a Supabase Auth desde frontend.
+
+**Archivos a modificar:**
+
+1. **`backend/app/routers/public/auth.py`** → **DEPRECAR COMPLETAMENTE**
+2. **Frontend** debe usar directamente:
+   - `supabase.auth.signInWithPassword()` para login
+   - `supabase.auth.signUp()` para register  
+   - `supabase.auth.signOut()` para logout
+   - `supabase.auth.getUser()` para obtener usuario actual
+
+**Documentación a añadir:**
+```markdown
+## Migración de Auth
+
+### ANTES (Backend + Frontend)
+```js
+// Frontend llamaba al backend
+const response = await fetch('/api/v1/auth/login', {
+  method: 'POST',
+  body: JSON.stringify({ username, password })
+});
+```
+
+### DESPUÉS (Solo Supabase Auth)
+```js
+// Frontend llama directamente a Supabase
+const { data, error } = await supabase.auth.signInWithPassword({
+  email: username,
+  password: password
+});
+```
+
+### 3.4 — Fase Tenant-Specific: Edge Functions para Inventario
+
+**Objetivo:** Crear nuevas Edge Functions para operaciones que requieren `search_path` específico del tenant.
+
+**Nuevas Edge Functions a Implementar:**
+
+1. **`inventory_management/`**
+   - Actions: `create_ingredient`, `list_ingredients`, `update_ingredient`, `delete_ingredient`
+   - Actions: `create_product`, `list_products`, `update_product`, `delete_product`
+   - **Requiere:** RPCs con `SET search_path = 'tenant_XXXXXX', public`
+
+2. **`orders_management/`**
+   - Actions: `create_order`, `list_orders`, `update_order_status`, `add_product_to_order`
+   - **Requiere:** RPCs con lógica de estado de mesas y órdenes
+
+3. **`tables_management/`**
+   - Actions: `list_tables`, `create_table`, `update_table_status`, `occupy_table`
+   - **Requiere:** RPCs con manejo de estado en tiempo real
+
+4. **`reports_management/`**
+   - Actions: `daily_report`, `dashboard_data`, `sales_analytics`
+   - **Requiere:** RPCs con agregaciones complejas por tenant
+
+### 3.5 — Migraciones SQL para Tenant-Specific RPCs
+
+**Objetivo:** Crear RPCs que trabajen dentro de schemas específicos de tenant usando `search_path`.
+
+**Template RPC para Operaciones Tenant-Scoped:**
+
+```sql
+-- Template: tenant-scoped RPC
+CREATE OR REPLACE FUNCTION public.tenant_inventory_operation(
+    tenant_schema TEXT,
+    operation_type TEXT,
+    operation_data JSONB
+) RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    result JSONB;
+BEGIN
+    -- Validar que el tenant_schema existe
+    IF NOT EXISTS (
+        SELECT 1 FROM public.tenants 
+        WHERE schema_name = tenant_schema AND status = 'active'
+    ) THEN
+        RETURN jsonb_build_object(
+            'success', false,
+            'error', 'invalid_tenant',
+            'message', 'Tenant not found or inactive'
+        );
+    END IF;
+    
+    -- Cambiar al schema del tenant
+    EXECUTE format('SET LOCAL search_path = %I, public', tenant_schema);
+    
+    -- Ejecutar operación según tipo
+    CASE operation_type
+        WHEN 'list_ingredients' THEN
+            SELECT jsonb_agg(
+                jsonb_build_object(
+                    'id', id,
+                    'nombre', nombre,
+                    'stock_actual', stock_actual,
+                    'unidad_medida', unidad_medida,
+                    'precio_unitario', precio_unitario
+                )
+            ) INTO result
+            FROM insumos
+            ORDER BY nombre;
+            
+        WHEN 'create_ingredient' THEN
+            INSERT INTO insumos (nombre, stock_actual, unidad_medida, precio_unitario)
+            VALUES (
+                operation_data->>'nombre',
+                (operation_data->>'stock_actual')::DECIMAL,
+                operation_data->>'unidad_medida',
+                (operation_data->>'precio_unitario')::DECIMAL
+            )
+            RETURNING jsonb_build_object(
+                'id', id,
+                'nombre', nombre,
+                'success', true
+            ) INTO result;
+            
+        -- Más operaciones...
+        ELSE
+            result := jsonb_build_object(
+                'success', false,
+                'error', 'invalid_operation',
+                'message', 'Operation type not supported'
+            );
+    END CASE;
+    
+    RETURN COALESCE(result, jsonb_build_object('success', true, 'data', '[]'::jsonb));
+EXCEPTION
+    WHEN OTHERS THEN
+        RETURN jsonb_build_object(
+            'success', false,
+            'error', 'sql_error',
+            'message', SQLERRM
+        );
+END;
+$$;
+```
+
+**Migraciones a Crear:**
+
+1. `add_tenant_inventory_rpcs.sql`
+2. `add_tenant_orders_rpcs.sql`  
+3. `add_tenant_tables_rpcs.sql`
+4. `add_tenant_reports_rpcs.sql`
+
+### 3.6 — Roadmap de Implementación Actualizado
+
+**FASE 3A: Endpoints Schema Public** (Semana 1)
+- [ ] Implementar `edge_client.py`
+- [ ] Refactorizar SuperAdmin endpoints → Edge Functions existentes
+- [ ] Refactorizar Tenant User endpoints → Edge Functions existentes
+- [ ] **ELIMINAR** todos los endpoints de auth (`/auth/login`, `/auth/register`, etc.)
+- [ ] Documentar migración de auth para frontend
+- [ ] Tests de integración con Edge Functions existentes
+
+**FASE 3B: Tenant-Specific RPCs** (Semana 2)
+- [ ] Crear migraciones SQL para RPCs tenant-scoped
+- [ ] Implementar `tenant_inventory_operation()` RPC
+- [ ] Implementar `tenant_orders_operation()` RPC
+- [ ] Implementar `tenant_tables_operation()` RPC  
+- [ ] Validar RPCs con tenant demo (`tenant_000001`)
+
+**FASE 3C: Tenant-Specific Edge Functions** (Semana 3)
+- [ ] Crear Edge Function `inventory_management`
+- [ ] Crear Edge Function `orders_management`
+- [ ] Crear Edge Function `tables_management`
+- [ ] Crear Edge Function `reports_management`
+- [ ] Tests end-to-end con datos tenant
+
+**FASE 3D: Backend Integration** (Semana 4)
+- [ ] Refactorizar endpoints inventory → nuevas Edge Functions
+- [ ] Refactorizar endpoints orders → nuevas Edge Functions
+- [ ] Refactorizar endpoints tables → nuevas Edge Functions
+- [ ] Refactorizar endpoints reports → nuevas Edge Functions
+- [ ] Cleanup endpoints deprecados
+
+### 3.7 — Consideraciones Especiales
+
+**Resolución de Tenant en Edge Functions:**
+Las nuevas Edge Functions tenant-specific necesitarán resolver el `tenant_schema` desde:
+1. JWT claims (`tenant_id` si está disponible)
+2. Header `X-Tenant-ID` desde TenantMiddleware
+3. Mapeo en `public.tenant_users` usando `auth.users.id`
+
+**Patrón de Validación Tenant:**
+```typescript
+// En cada Edge Function tenant-specific
+const tenantSchema = await resolveTenantSchema(req.headers, jwt.sub);
+if (!tenantSchema) {
+    return errorResponse("tenant_not_found", "Cannot resolve tenant", 400);
+}
+
+const result = await supabase.rpc('tenant_inventory_operation', {
+    tenant_schema: tenantSchema,
+    operation_type: payload.action,
+    operation_data: payload.data || {}
+});
+```
    ```
 
 2. **Refactorizar router super-admin:**
@@ -798,3 +1030,67 @@ curl -X POST 'https://<project>.supabase.co/functions/v1/create-tenant' \
 
 ---
 Plan creado y registrado en la documentación del repo.
+
+---
+
+## 📋 ACTUALIZACIÓN DEL PLAN - 30 Enero 2026
+
+### Resumen de Cambios Principales
+
+**Enfoque revisado:** Implementación por fases con prioridad en schema `public` y eliminación de auth propio.
+
+#### 🎯 **Nuevas Prioridades**
+
+1. **Priorización por Schema**
+   - **FASE 3A:** Endpoints schema `public` primero (SuperAdmin, Tenant Users)
+   - **FASE 3B-D:** Tenant-specific después (Inventory, Orders, Tables, Reports)
+
+2. **Eliminación Completa de Auth Propio**
+   - ❌ **REMOVER:** `/auth/login`, `/auth/register`, `/auth/logout` del backend
+   - ✅ **USAR:** Supabase Auth directamente desde frontend  
+   - ✅ **MANTENER:** Solo validación JWT en dependencies FastAPI
+
+3. **Reutilización de Infraestructura Existente**
+   - ✅ **APROVECHAR:** 47 migraciones + 25+ RPCs + 5 Edge Functions ya operativas
+   - ✅ **CREAR:** Cliente Python `edge_client.py` para reutilizar infraestructura
+   - ✅ **NUEVAS:** Edge Functions solo para operaciones tenant-specific
+
+#### 🔄 **Estrategia de Migración**
+
+**Paso 1: Schema Public (Inmediato)**
+- Refactorizar endpoints SuperAdmin → Edge Functions existentes
+- Refactorizar endpoints Tenant Users → Edge Functions existentes  
+- Implementar `edge_client.py` como proxy
+
+**Paso 2: Tenant-Specific RPCs**
+- Crear templates RPC con `SET search_path = 'tenant_XXXXXX', public`
+- Implementar validación de tenant activo
+- Patrón consistente para inventory, orders, tables, reports
+
+**Paso 3: Nuevas Edge Functions Tenant-Scoped**
+- `inventory_management`, `orders_management`, `tables_management`, `reports_management`
+- Resolución automática de `tenant_schema` desde JWT/headers
+- Integración con RPCs tenant-scoped
+
+**Paso 4: Backend Integration**
+- Migrar endpoints tenant-specific a nuevas Edge Functions
+- Cleanup endpoints deprecados
+- Mantener solo coordinación y middleware esencial
+
+#### 📊 **Estado Actual vs Objetivo**
+
+| Componente | Estado Actual | Objetivo |
+|------------|---------------|-----------|
+| **Schema Public** | ✅ Completo (RPCs + Edge Functions) | ✅ Backend proxy ready |
+| **Auth Endpoints** | ❌ Stubs en backend | ✅ Solo Supabase Auth |
+| **SuperAdmin** | 🔄 Backend ORM | ✅ Edge Functions proxy |
+| **Tenant-Specific** | ❌ Backend directo a DB | ✅ Edge Functions + RPCs |
+| **Infrastructure** | ✅ Operativa | ✅ Cliente Python ready |
+
+#### 🚀 **Próximo Paso Inmediato**
+
+**ACCIÓN:** Implementar `backend/app/core/edge_client.py` y comenzar refactor de endpoints SuperAdmin.
+
+**RESULTADO ESPERADO:** Backend FastAPI funcionando como coordinador que delega toda la lógica de schema `public` a Edge Functions existentes, eliminando duplicación de código y aprovechando la infraestructura ya validada.
+
+---
