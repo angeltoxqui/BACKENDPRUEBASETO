@@ -35,8 +35,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return errorResponse("missing_action", "action is required", 400);
   }
   
-  // Validar tenant_id solo para acciones que lo requieren (no para list)
-  if (payload.action !== "list") {
+  // Validar campos según acción
+  if (payload.action === "create") {
+    // Para create, name y owner_email son requeridos
+    if (!payload.name || typeof payload.name !== "string") {
+      return errorResponse("invalid_name", "name is required for create action", 400);
+    }
+    if (!payload.owner_email || typeof payload.owner_email !== "string") {
+      return errorResponse("invalid_owner_email", "owner_email is required for create action", 400);
+    }
+  } else if (payload.action !== "list") {
+    // Para otras acciones (update, pause, resume), tenant_id es requerido
     if (typeof payload.tenant_id !== "number" || payload.tenant_id < 1) {
       return errorResponse("invalid_tenant_id", "tenant_id must be a positive number", 400);
     }
@@ -68,24 +77,25 @@ Deno.serve(async (req: Request): Promise<Response> => {
 // ============================================================================
 
 /**
- * CREATE: Crear nuevo tenant con schema y tablas
+ * CREATE: Crear nuevo tenant con schema y tablas (email-based owner)
  */
 async function handleCreate(payload: TenantManagementPayload): Promise<Response> {
   if (payload.action !== "create") return errorResponse("invalid_action", "", 400);
 
-  const { tenant_id, name, plan, owner_user_id, admin_name, admin_email } = payload;
+  const { name, owner_email, owner_name, plan, tenant_id, owner_user_id } = payload;
 
-  if (!name) {
-    return errorResponse("missing_name", "name is required for create action", 400);
+  // Validaciones ya hechas en el router principal
+  if (!name || !owner_email) {
+    return errorResponse("missing_fields", "name and owner_email are required", 400);
   }
 
   const rpcPayload = {
-    p_tenant_id: tenant_id,
     p_name: name,
+    p_owner_email: owner_email,
+    p_owner_name: owner_name || null,
     p_plan: plan || "basic",
-    p_owner_user_id: owner_user_id || null,
-    p_admin_name: admin_name || null,
-    p_admin_email: admin_email || null,
+    p_tenant_id: tenant_id || null, // Optional: will auto-generate if omitted
+    p_owner_user_id: owner_user_id || null, // Optional: will lookup from auth.users if omitted
   };
 
   const { data, error, status } = await callRpc<CreateStoreTenantResult>(
@@ -95,7 +105,7 @@ async function handleCreate(payload: TenantManagementPayload): Promise<Response>
 
   if (error) {
     return jsonResponse(
-      { success: false, action: "create", tenant_id, error } as TenantOperationResult,
+      { success: false, action: "create", owner_email, error } as TenantOperationResult,
       status
     );
   }
@@ -103,8 +113,9 @@ async function handleCreate(payload: TenantManagementPayload): Promise<Response>
   return jsonResponse({
     success: true,
     action: "create",
-    tenant_id,
+    tenant_id: data?.tenant_id,
     schema_name: data?.schema_name,
+    owner_email,
     data,
   } as TenantOperationResult);
 }

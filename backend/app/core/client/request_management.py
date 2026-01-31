@@ -118,4 +118,16 @@ class SupabaseRequestManager:
         )
 
 
-__all__ = ["SupabaseRequestManager"]
+def get_supabase_headers(prefer_publishable: bool = True) -> Dict[str, str]:
+    """
+    Obtiene los headers HTTP necesarios para llamadas a Supabase.
+    Paramethers:
+        - prefer_publishable (bool): si es True, prefiere la clave publicable/anon.
+    Returns:
+        - Dict[str, str]: diccionario de headers HTTP.
+    """
+    request_mngr = SupabaseRequestManager()
+    return request_mngr._build_headers(prefer_publishable=prefer_publishable)
+
+
+__all__ = ["SupabaseRequestManager", "get_supabase_headers"]

@@ -34,8 +34,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return errorResponse("missing_action", "action is required", 400);
   }
   
-  // Validar user_id solo para acciones que lo requieren (no para list)
-  if (payload.action !== "list") {
+  // Validar campos según acción
+  if (payload.action === "create") {
+    // Para create, email es requerido (no user_id)
+    if (!payload.email || typeof payload.email !== "string") {
+      return errorResponse("invalid_email", "email is required for create action", 400);
+    }
+  } else if (payload.action !== "list") {
+    // Para otras acciones (update, pause, resume), user_id es requerido
     if (!payload.user_id || typeof payload.user_id !== "string") {
       return errorResponse("invalid_user_id", "user_id must be a valid UUID string", 400);
     }
@@ -67,16 +73,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
 // ============================================================================
 
 /**
- * CREATE: Crear nuevo superadmin
+ * CREATE: Crear nuevo superadmin (email-based)
  */
 async function handleCreate(payload: SuperadminManagementPayload): Promise<Response> {
   if (payload.action !== "create") return errorResponse("invalid_action", "", 400);
 
-  const { user_id, email } = payload;
+  const { email, name, user_id } = payload;
+
+  // Validar email format básico
+  if (!email || typeof email !== "string") {
+    return errorResponse("invalid_email", "email is required", 400);
+  }
 
   const rpcPayload = {
-    p_user_id: user_id,
-    p_email: email || null,
+    p_email: email,
+    p_name: name || null,
+    p_user_id: user_id || null, // Optional: will lookup from auth.users if omitted
   };
 
   const { data, error, status } = await callRpc(
@@ -86,7 +98,7 @@ async function handleCreate(payload: SuperadminManagementPayload): Promise<Respo
 
   if (error) {
     return jsonResponse(
-      { success: false, action: "create", user_id, error } as SuperadminOperationResult,
+      { success: false, action: "create", email, error } as SuperadminOperationResult,
       status
     );
   }
@@ -94,22 +106,26 @@ async function handleCreate(payload: SuperadminManagementPayload): Promise<Respo
   return jsonResponse({
     success: true,
     action: "create",
-    user_id,
+    email,
     data,
   } as SuperadminOperationResult);
 }
 
 /**
- * UPDATE: Actualizar email y/o status de superadmin
+ * UPDATE: Actualizar email, name y/o status de superadmin
  */
 async function handleUpdate(payload: SuperadminManagementPayload): Promise<Response> {
   if (payload.action !== "update") return errorResponse("invalid_action", "", 400);
 
-  const { user_id, email, is_active } = payload as any;
+  const { user_id, email, name, is_active } = payload as any;
 
   // Construir payload solo con campos proporcionados
-  const rpcPayload: Record<string, unknown> = { p_user_id: user_id };
+  const rpcPayload: Record<string, unknown> = { 
+    p_user_id: user_id,
+    p_updated_by: user_id // Self-update for now, can be changed to accept updated_by
+  };
   if (email !== undefined) rpcPayload.p_email = email;
+  if (name !== undefined) rpcPayload.p_name = name;
   if (is_active !== undefined) rpcPayload.p_is_active = is_active;
 
   const { data, error, status } = await callRpc("update_superadmin", rpcPayload);

@@ -65,21 +65,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
 // ============================================================================
 
 /**
- * CREATE: Crear nuevo tenant-user mapping
+ * CREATE: Crear nuevo tenant-user mapping (email-based)
  */
 async function handleCreate(payload: TenantUserManagementPayload): Promise<Response> {
   if (payload.action !== "create") return errorResponse("invalid_action", "", 400);
 
-  const { tenant_id, user_id, role } = payload;
+  const { tenant_id, email, name, role, user_id } = payload;
 
-  if (!user_id) {
-    return errorResponse("missing_user_id", "user_id is required for create action", 400);
+  // Validar email (requerido)
+  if (!email || typeof email !== "string") {
+    return errorResponse("invalid_email", "email is required for create action", 400);
   }
 
   const rpcPayload = {
     p_tenant_id: tenant_id,
-    p_user_id: user_id,
+    p_email: email,
+    p_name: name || null,
     p_role: role || "admin",
+    p_user_id: user_id || null, // Optional: will lookup from auth.users if omitted
   };
 
   const { data, error, status } = await callRpc(
@@ -91,13 +94,14 @@ async function handleCreate(payload: TenantUserManagementPayload): Promise<Respo
     let errorCode = "create_failed";
     if (error.includes("already mapped")) errorCode = "user_already_mapped";
     if (error.includes("does not exist")) errorCode = "tenant_not_found";
+    if (error.includes("not found in auth.users")) errorCode = "user_not_registered";
     
     return jsonResponse(
       { 
         success: false, 
         action: "create", 
         tenant_id, 
-        user_id, 
+        email, 
         error,
         error_code: errorCode,
       } as TenantUserOperationResult,

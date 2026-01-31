@@ -16,16 +16,16 @@ export interface TenantActionPayload {
 }
 
 /**
- * Payload para crear tenant
+ * Payload para crear tenant (email-based owner)
  */
 export interface CreateTenantPayload extends TenantActionPayload {
   action: "create";
-  tenant_id: number;
-  name: string;
+  name: string; // Required: tenant display name
+  owner_email: string; // Required: owner email (primary identifier)
+  owner_name?: string; // Optional: owner display name
   plan?: "basic" | "pro" | "enterprise";
-  owner_user_id?: string;
-  admin_name?: string;
-  admin_email?: string;
+  tenant_id?: number; // Optional: explicit tenant_id (will auto-generate if omitted)
+  owner_user_id?: string; // Optional: explicit owner user_id (will lookup from auth.users if omitted)
 }
 
 /**

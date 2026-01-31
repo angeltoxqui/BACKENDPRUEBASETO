@@ -2,10 +2,84 @@
 # OpenMemory — backend-setoi (SETOI)
 
 ## Overview
-- En openmemory/ encuetras las sesiones anteriores para tener en cuenta el proceso que se ha seguido. Si se hace una memoria de sesion debe quedar registrada en esta carpeta.
+- En openmemory/ encuentras las sesiones anteriores para tener en cuenta el proceso que se ha seguido. Si se hace una memoria de sesión debe quedar registrada en esta carpeta.
 - Repo backend-only para SETOI (FastAPI + SQLAlchemy 2.x + Pydantic v2) orientado a Supabase.
-- Objetivo arquitectónico: multi‑tenant **schema-per-tenant** (p. ej. `tenant_000001`) con *switching* por request via `search_path`.
+- Objetivo arquitectónico: multi‑tenant **schema-per-tenant** (p. ej. `tenant_000001`) con *switching* por request vía `search_path`.
 - Auth: JWT de Supabase (RS256/ES256) validado con JWKS (no secretos HS256 en producción).
+
+## 🔥 BREAKING CHANGE: Email-Based User Management (2026-01-30)
+
+**Contexto:** Sistema refactorizado para usar **email como identificador principal** en vez de `user_id` en operaciones de creación/invitación.
+
+**Cambios aplicados:**
+
+1. **Migraciones SQL (sql/migrations/):**
+   - `fix_columns.sql`: Añade columnas `name` y `email` a `public.superadmins` y `public.tenant_users`
+   - `fix_helpers.sql`: Helpers para validación de email, lookup por email y triggers de auto-sync
+   - `fix_rcps.sql`: Actualiza todos los RPCs para aceptar email como parámetro principal
+
+2. **Edge Functions actualizados:**
+   - `superadmin_management/index.ts`: `create` ahora requiere `email` y `name` (opcional)
+   - `tenant_management/index.ts`: `create` ahora requiere `owner_email` y `owner_name` (opcional)
+   - `tenant_user_management/index.ts`: `create` ahora requiere `email` y `name` (opcional)
+   - Types actualizados en `_shared/types_*.ts`
+
+3. **API Testing actualizado:**
+   - Bruno files (`.bru`) actualizados en `api_test/Supabase local test/`
+   - Nuevo documento: `docs/api_testing_examples.md` con ejemplos curl completos
+
+**Contratos nuevos:**
+
+```typescript
+// Crear superadmin
+POST /superadmin_management
+{
+  "action": "create",
+  "email": "admin@example.com",
+  "name": "Admin Name"  // opcional
+}
+
+// Crear tenant (auto-genera tenant_id)
+POST /tenant_management
+{
+  "action": "create",
+  "name": "Store Name",
+  "owner_email": "owner@store.com",
+  "owner_name": "Owner Name",  // opcional
+  "plan": "basic"
+}
+
+// Crear tenant user
+POST /tenant_user_management
+{
+  "action": "create",
+  "tenant_id": 1,
+  "email": "user@tenant.com",
+  "name": "User Name",  // opcional
+  "role": "admin"
+}
+```
+
+**Notas importantes:**
+- `user_id` sigue como FK a `auth.users.id` (no se elimina)
+- Si `user_id` no se proporciona, se busca automáticamente en `auth.users` por email
+- Prerequisito: usuario debe estar registrado en `auth.users` antes de crear superadmin/tenant_user
+- Campos legacy siguen funcionando pero todos los endpoints nuevos priorizan email
+
+**Archivos modificados (2026-01-30):**
+- `sql/migrations/fix_columns.sql` (creado)
+- `sql/migrations/fix_helpers.sql` (creado)
+- `sql/migrations/fix_rcps.sql` (creado)
+- `supabase/functions/_shared/types_*.ts` (actualizados 3 archivos)
+- `supabase/functions/superadmin_management/index.ts`
+- `supabase/functions/tenant_management/index.ts`
+- `supabase/functions/tenant_user_management/index.ts`
+- `api_test/Supabase local test/**/*.bru` (actualizados 3 archivos)
+- `docs/api_testing_examples.md` (creado)
+
+**Referencias:**
+- Plan original: `.github/plans/supabase-endpoints-plan.md`
+- Ejemplos de testing: `docs/api_testing_examples.md`
 
 ## Plan Decision — Schema‑per‑tenant + Edge Functions
 

@@ -15,13 +15,14 @@ export interface SuperadminActionPayload {
 }
 
 /**
- * Payload para crear superadmin
+ * Payload para crear superadmin (email-based)
  */
 export interface CreateSuperadminPayload extends SuperadminActionPayload {
   action: "create";
-  user_id: string;
+  email: string; // Required: primary identifier
+  name?: string; // Optional: display name
+  user_id?: string; // Optional: explicit user_id (will lookup from auth.users if omitted)
   created_by: string;
-  email?: string;
 }
 
 /**
@@ -32,6 +33,7 @@ export interface UpdateSuperadminPayload extends SuperadminActionPayload {
   user_id: string;
   updated_by: string;
   email?: string;
+  name?: string; // Added: support updating display name
   is_active?: boolean;
 }
 

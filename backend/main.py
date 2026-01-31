@@ -24,7 +24,6 @@ try:
     from backend.app.models.tenant import Tenant  # noqa: F401
     from backend.app.routers import api_router
     from backend.app.core.config import get_settings as _get_settings_runtime
-    from backend.app.core.security.jwks import JWKSManager
 except ImportError:
     raise ImportError(
         "Error importing backend modules. "
@@ -108,26 +107,11 @@ async def lifespan(app: FastAPI):
 
     # Startup: configurar routers
     app.include_router(api_router)
-    # Configure JWKSManager at startup if SUPABASE_JWKS_URL is present
+    # Configure JWKSManager at startup
     try:
-        jwks_url = getattr(_settings, "SUPABASE_JWKS_URL", None)
-        jwks_ttl = getattr(_settings, "JWKS_CACHE_TTL", None)
+        from backend.app.core.security.jwks import init_jwks_manager
 
-        if jwks_url:
-            logging.getLogger("uvicorn.error").info(
-                "Configuring JWKSManager from SUPABASE_JWKS_URL"
-            )
-            app_jwks = JWKSManager(jwks_url, ttl=jwks_ttl or 300)
-            # Assign to package-level symbol so deps can reference it at runtime
-            import importlib
-
-            pkg = importlib.import_module("backend.app.core.security")
-            setattr(pkg, "jwks_manager", app_jwks)
-
-        if not jwks_url:
-            logging.getLogger("uvicorn.error").info(
-                "SUPABASE_JWKS_URL not set; skipping JWKSManager configuration"
-            )
+        init_jwks_manager(_settings)
 
         if not cors_origins:
             logging.getLogger("uvicorn.error").info(
@@ -137,15 +121,9 @@ async def lifespan(app: FastAPI):
             logging.getLogger("uvicorn.error").info(
                 "ALLOWED_HOSTS not set; using default hosts"
             )
-        if not jwks_ttl:
-            logging.getLogger("uvicorn.error").info(
-                "JWKS_CACHE_TTL not set; using default TTL"
-            )
 
-    except Exception:
-        logging.getLogger("uvicorn.error").debug(
-            "JWKSManager not configured at startup"
-        )
+    except Exception as e:
+        logging.getLogger("uvicorn.error").error(f"Startup configuration failed: {e}")
         print("JWKSManager not configured at startup")
     yield
     # Shutdown: cleanup si es necesario

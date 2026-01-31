@@ -16,12 +16,14 @@ export interface TenantUserActionPayload {
 }
 
 /**
- * Payload para crear tenant-user mapping
+ * Payload para crear tenant-user mapping (email-based)
  */
 export interface CreateTenantUserPayload extends TenantUserActionPayload {
   action: "create";
-  user_id: string;
+  email: string; // Required: primary identifier
+  name?: string; // Optional: display name
   role?: "owner" | "admin";
+  user_id?: string; // Optional: explicit user_id (will lookup from auth.users if omitted)
 }
 
 /**
@@ -30,7 +32,9 @@ export interface CreateTenantUserPayload extends TenantUserActionPayload {
 export interface UpdateTenantUserPayload extends TenantUserActionPayload {
   action: "update";
   user_id: string;
-  role: "owner" | "admin";
+  email?: string; // Optional: update email
+  name?: string; // Optional: update display name
+  role?: "owner" | "admin"; // Optional: update role
 }
 
 /**

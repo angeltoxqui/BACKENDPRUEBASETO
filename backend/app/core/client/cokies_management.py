@@ -8,6 +8,7 @@ Este módulo proporciona funciones para:
 """
 
 from fastapi import HTTPException, Request, Response, status
+import json
 
 # from backend.app.core.client.edge_client import get_supabase_client
 from backend.app.core.security.jwks import decode_supabase_token
@@ -83,11 +84,18 @@ def get_current_user_from_cookie(request: Request) -> dict:
     try:
         claims_token = decode_supabase_token(access_token)
         return claims_token
-    except HTTPException:
-        raise
+    except HTTPException as e:
+        # Re-raise HTTPExceptions from decode_supabase_token (401/503)
+        # 503 = JWKS not configured, 401 = invalid/expired token
+        raise HTTPException(
+            status_code=e.status_code,
+            detail=e.detail,
+            headers=json.dumps(e.headers),
+        )
     except Exception as e:
+        # Fallback for unexpected errors
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token",
+            detail="Token validation failed",
             headers={"WWW-Authenticate": "Bearer"},
         ) from e
