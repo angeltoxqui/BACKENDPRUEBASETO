@@ -30,6 +30,7 @@ detect-secrets
 supabase==2.27.2
 supabase-auth==2.27.2
 supabase-functions==2.27.2
+httpx>=0.24.0
 qrcode>=7.3
 Pillow>=10.0
 fastapi>=0.95

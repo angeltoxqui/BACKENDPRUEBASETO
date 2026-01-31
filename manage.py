@@ -10,14 +10,9 @@ from tools.handlers.cmd_tools import (
     cmd_test_integration,
     cmd_test_all,
     cmd_check_supabase,
+    cmd_debug_config,
 )
 
-# TODO: revisar el motivo para llamar a pydantic aquí
-try:
-    from pydantic import BaseModel, ValidationError
-except Exception:  # pragma: no cover - pydantic optional for the check
-    BaseModel = None  # type: ignore
-    ValidationError = Exception  # type: ignore
 
 REPO_ROOT = Path(__file__).resolve().parent
 
@@ -71,6 +66,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     supabase_check_parser.set_defaults(func=cmd_check_supabase)
 
+    # Important: Esta funcion nos pemrite debuguear la configuracion del backend
+    debug_config_parser = command_group.add_parser(
+        "debug-config",
+        help="Muestra configuración detallada (variables env, cliente Supabase, etc.)",
+    )
+    debug_config_parser.set_defaults(func=cmd_debug_config)
+
     runserver_parser = command_group.add_parser(
         "runserver",
         help="Levanta backend y (opcional) frontend",
@@ -95,6 +97,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """
+    Punto de entrada principal para manage.py.
+    Paramethers:
+        - argv (list[str] | None): lista de argumentos de línea de comandos. Si es None, usa sys.argv.
+    Returns:
+        - int: código de salida del comando ejecutado.
+    """
     parser = build_parser()
     args, unknown = parser.parse_known_args(argv)
     if getattr(args, "command", None) in {"test", "test-all"} and unknown:

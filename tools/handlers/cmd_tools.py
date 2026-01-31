@@ -245,3 +245,85 @@ def cmd_check_supabase(_: argparse.Namespace) -> int:
         f"DB CHECK FAIL: respuesta inesperada del cliente Supabase (status={status})."
     )
     return 1
+
+
+def cmd_debug_config(_: argparse.Namespace) -> int:
+    """
+    Muestra configuración detallada del sistema:
+    - Variables de entorno cargadas
+    - Tipo de cliente Supabase (local vs producción)
+    - Archivos .env detectados
+
+    Parameters:
+        args (argparse.Namespace): Argumentos de línea de comandos (no usados).
+    Returns:
+        int: Código de salida (0 siempre).
+    """
+    import os
+    from pathlib import Path
+
+    print("================== DEBUG CONFIG ==================")
+
+    # 1. Detectar archivos .env
+    repo_root = Path(__file__).parent.parent.parent
+    env_files = [".env", ".env.local", ".env.docker"]
+    print("\n================== Archivos .env detectados: ==================")
+    for env_file in env_files:
+        path = repo_root / env_file
+        if path.exists():
+            print(f"✔️{env_file} (encontrado)")
+        else:
+            print(f"✖️{env_file} (no existe)")
+
+    # 2. Variables críticas
+    print("\n================== Variables de entorno críticas: ==================")
+    critical_vars = [
+        "SUPABASE_URL",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "SUPABASE_ANON_KEY",
+        "SB_LOCAL_URL",
+        "SB_LOCAL_SECRET_KEY",
+        "DATABASE_URL",
+        "MASTER_DATABASE_URL",
+    ]
+
+    for variable in critical_vars:
+        value = os.environ.get(variable)
+        if value:
+            # Ocultar secretos
+            if "key" in variable.lower() or "secret" in variable.lower():
+                masked = f"{value[:8]}...{value[-4:]}" if len(value) > 12 else "***"
+                print(f"✔️{variable}={masked}<encontrada>")
+            else:
+                print(f"✔️{variable}={value}<encontrada>")
+        else:
+            print(f"✖️{variable}=<no definida>")
+
+    # 3. Determinar tipo de cliente Supabase
+    print("\n================== Cliente Supabase: ==================")
+    sb_local_url = os.environ.get("SB_LOCAL_URL")
+    sb_prod_url = os.environ.get("SUPABASE_URL")
+
+    if sb_local_url:
+        print(f"🏠MODO LOCAL: {sb_local_url}")
+    elif sb_prod_url:
+        if "supabase.co" in sb_prod_url:
+            print(f"☁️MODO PRODUCCIÓN: {sb_prod_url}")
+        else:
+            print(f"❓MODO DESCONOCIDO: {sb_prod_url}")
+    else:
+        print("✖️SIN CONFIGURAR")
+
+    # 4. Test de carga de configuración
+    print("\n================== Test de configuración Pydantic: ==================")
+    try:
+        from backend.app.core.config import get_settings
+
+        settings = get_settings()
+        print("Settings cargadas correctamente")
+        print(f"  SUPABASE_URL: {getattr(settings, 'SUPABASE_URL', 'N/A')}")
+    except Exception as e:
+        print(f"  Error al cargar settings: {e}")
+
+    print("\n================== FIN DEBUG ==================")
+    return 0

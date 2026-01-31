@@ -80,6 +80,7 @@ class Settings(BaseSettings):
 
     # Supabase / Auth (JWKS)
     SUPABASE_URL: str | None = None
+    SUPABASE_ANON_KEY: str | None = None
     SUPABASE_SERVICE_ROLE_KEY: str | None = None
     SUPABASE_JWKS_URL: str | None = None
     JWKS_CACHE_TTL: int = 300

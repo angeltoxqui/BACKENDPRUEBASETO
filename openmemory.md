@@ -185,6 +185,42 @@ Estas PBIs están en `.github/plans/tasks/` y referenciadas en `PRD` para la pr�
 3. Ejecutar checklist de `PBI-0011` y `PBI-0014` en entornos controlados (staging).
 4. Preparar `docs/endpoints_frontend.md` como entregable para frontend (PBI-0012).
 
+## [Decision] Supabase API Key Usage — Dev vs Prod (2026-01-31)
+
+- **Type:** project_info / decision
+- **Date:** 2026-01-31
+- **Summary:** Decisión sobre qué API key usar en headers cuando se prueban endpoints localmente y cómo trasladar la configuración a producción.
+
+- **Context / Problem:** Algunas rutas (por ejemplo el endpoint `/auth/v1/token` para refresh de sessiones) requieren enviar un header `apikey`. Durante desarrollo local queremos emular el comportamiento de frontend y de backend sin exponer claves sensibles.
+
+- **Docs consultadas:**
+	- Supabase Docs — API keys / Creating API Routes: https://supabase.com/docs/guides/api/creating-routes
+	- Supabase Docs — Auth / Self-Hosting / Token refresh (auth server reference)
+	- Supabase Troubleshooting — Rotating Anon, Service, and JWT Secrets
+
+- **Findings (resumen):**
+	- Supabase distingue entre claves para cliente (legacy `anon` o nuevo `sb_publishable_...`) y claves para servidor (`service_role`), cada una con un propósito distinto.
+	- La cabecera `apikey` es requerida por la API gateway de Supabase; ejemplos oficiales usan `apikey: <anon|service>` según el contexto.
+	- **Nunca exponer** la `service_role` en el cliente (navegador). La `service_role` bypassea RLS y da privilegios completos.
+	- Para operaciones de usuario/cliente (login, refresh desde frontend, llamadas que respetan RLS) se debe usar la `anon` o la nueva `publishable` key desde el cliente.
+	- Para operaciones server-to-server (provisioning, creación de usuarios por admin, consultas que requieren privilegios totales) se debe usar `service_role` en el backend exclusivamente.
+
+- **Recommendation (para desarrollo local y migración a prod):**
+	1. Emular el flujo del frontend (incluyendo llamadas a `/auth/v1/token` para refresh) usando `SUPABASE_ANON_KEY` (o la `publishable` key nueva) en los headers desde el cliente o cuando quieras simular la petición cliente → servidor.
+	2. Cuando necesites emular comportamiento *server* (provisioning, crear/invitar owner, ejecutar RPCs con privilegios), configura el backend para usar `SUPABASE_SERVICE_ROLE_KEY` en su entorno y **haz que el backend** envíe esa clave en sus llamadas a Supabase. No la pongas en headers que pueda ver el navegador.
+	3. Para testing rápido en local: puedes ejecutar el backend con `SUPABASE_SERVICE_ROLE_KEY` en tu `.env` local para que el backend llame a Supabase con privilegios. Asegúrate de que la `service_role` nunca salga del servidor (NI en logs, NI en respuestas, NI en el frontend).
+
+- **Practical note (token refresh endpoint):**
+	- El endpoint `POST /auth/v1/token` requiere `apikey` header. Si la llamada proviene de cliente (simulando frontend) usar `anon`/`publishable`.
+	- Si la llamada a `/auth/v1/token` se hace desde backend y se requiere elevar privilegios (raramente para refresh), usar `service_role` solo en backend.
+
+- **Action items (aplicar ahora):**
+	- Asegurar que las rutas públicas (login/refresh) en `backend/app/routers/public/auth.py` usen `SUPABASE_ANON_KEY` al llamar al token endpoint cuando la intención es emular la petición cliente.
+	- Asegurar que los endpoints administrativos/provisioning usen `SUPABASE_SERVICE_ROLE_KEY` desde `get_supabase_client()` (server-side).
+	- Añadir nota en `.env.example` y `README.md` indicando: "Use `SUPABASE_ANON_KEY` for client-simulating requests; `SUPABASE_SERVICE_ROLE_KEY` must stay server-side only.".
+
+**Stored rationale:** preferimos seguridad por defecto (no exponer `service_role`) y reproducibilidad local: backend puede usar `service_role` en .env local para emular privilegios, frontend/dev should use `anon`.
+
 ## Quick Update — 2026-01-19
 
 - **Tests:** El usuario ejecutó la suite de tests con las variables `.env` completas; todos los tests pasaron. No fue necesario reconstruir la base de datos.

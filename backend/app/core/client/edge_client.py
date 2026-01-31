@@ -27,5 +27,7 @@ def get_supabase_client() -> Client:
     return create_client(url, key)
 
 
-# Backwards-compatible module-level client (cached by the factory)
-supabase: Client = get_supabase_client()
+# Backwards-compatible module-level client getter
+def get_client() -> Client:
+    """Get the default Supabase client instance."""
+    return get_supabase_client()
