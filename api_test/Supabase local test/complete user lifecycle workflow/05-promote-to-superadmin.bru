@@ -1,0 +1,64 @@
+meta {
+  name: 05 - Promote to Superadmin
+  type: http
+  seq: 5
+}
+
+post {
+  url: http://127.0.0.1:54321/functions/v1/superadmin_management
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{service_api_key}}
+  Accept: application/json
+  User-Agent: Bruno/1.0
+}
+
+body:json {
+  {
+    "action": "create",
+    "email": "{{test_user_email}}",
+    "name": "{{test_user_name}} - SuperAdmin"
+  }
+}
+
+tests {
+  test("User promoted to superadmin successfully", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.be.true;
+    expect(res.body.data.email).to.equal(bru.getEnvVar("test_user_email"));
+  });
+
+  test("User is now superadmin", function() {
+    expect(res.body.data.is_superadmin).to.be.true;
+  });
+}
+
+docs {
+  # Paso 5: Promover a Superadmin
+
+  Otorgar privilegios de superadministrador al usuario.
+  
+  **Acción**: `create`
+  **Endpoint**: `superadmin_management`
+  
+  ## Parámetros:
+  - `email`: Email del usuario a promover
+  - `name`: Nombre completo del superadmin
+  
+  ## Resultado esperado:
+  - Usuario agregado a `public.superadmins`
+  - Acceso a funciones de administración global
+  - Permisos para gestionar tenants y usuarios
+  
+  ## Nota:
+  El usuario debe existir previamente en `auth.users`
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

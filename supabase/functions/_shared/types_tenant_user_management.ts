@@ -12,7 +12,7 @@ export type TenantUserAction = "create" | "update" | "pause" | "resume" | "list"
  */
 export interface TenantUserActionPayload {
   action: TenantUserAction;
-  tenant_id: number;
+  tenant_id?: number; // Optional: para crear usuarios sin tenant asignado
 }
 
 /**
@@ -77,7 +77,7 @@ export type TenantUserManagementPayload =
 export interface TenantUserOperationResult {
   success: boolean;
   action: TenantUserAction;
-  tenant_id: number;
+  tenant_id?: number; // Optional: puede ser null para usuarios sin tenant
   user_id?: string;
   data?: Record<string, unknown>;
   error?: string;

@@ -34,10 +34,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return errorResponse("missing_action", "action is required", 400);
   }
   
-  // tenant_id es requerido para todas las acciones en tenant_user_management
-  if (typeof payload.tenant_id !== "number" || payload.tenant_id < 1) {
-    return errorResponse("invalid_tenant_id", "tenant_id must be a positive number", 400);
-  }
+  // NOTE: tenant_id is not required for all actions. Validate per-action below.
 
   // Router de acciones
   switch (payload.action) {
@@ -77,8 +74,11 @@ async function handleCreate(payload: TenantUserManagementPayload): Promise<Respo
     return errorResponse("invalid_email", "email is required for create action", 400);
   }
 
+  // tenant_id may be omitted for registration flows (null -> orphan user)
+  const resolvedTenantId = (typeof tenant_id === "number" && tenant_id > 0) ? tenant_id : null;
+
   const rpcPayload = {
-    p_tenant_id: tenant_id,
+    p_tenant_id: resolvedTenantId,
     p_email: email,
     p_name: name || null,
     p_role: role || "admin",
@@ -125,6 +125,11 @@ async function handleUpdate(payload: TenantUserManagementPayload): Promise<Respo
   if (payload.action !== "update") return errorResponse("invalid_action", "", 400);
 
   const { tenant_id, user_id, role } = payload as any;
+
+  // tenant_id required for update
+  if (typeof tenant_id !== "number" || tenant_id < 1) {
+    return errorResponse("invalid_tenant_id", "tenant_id must be a positive number", 400);
+  }
 
   if (!user_id) {
     return errorResponse("missing_user_id", "user_id is required for update action", 400);
@@ -177,6 +182,11 @@ async function handlePause(payload: TenantUserManagementPayload): Promise<Respon
     return errorResponse("missing_user_id", "user_id is required for pause action", 400);
   }
 
+  // tenant_id required for pause
+  if (typeof tenant_id !== "number" || tenant_id < 1) {
+    return errorResponse("invalid_tenant_id", "tenant_id must be a positive number", 400);
+  }
+
   const { data, error, status } = await callRpc("pause_tenant_user", {
     p_tenant_id: tenant_id,
     p_user_id: user_id,
@@ -221,6 +231,11 @@ async function handleResume(payload: TenantUserManagementPayload): Promise<Respo
     return errorResponse("missing_user_id", "user_id is required for resume action", 400);
   }
 
+  // tenant_id required for resume
+  if (typeof tenant_id !== "number" || tenant_id < 1) {
+    return errorResponse("invalid_tenant_id", "tenant_id must be a positive number", 400);
+  }
+
   const { data, error, status } = await callRpc("resume_tenant_user", {
     p_tenant_id: tenant_id,
     p_user_id: user_id,
@@ -260,6 +275,11 @@ async function handleList(payload: TenantUserManagementPayload): Promise<Respons
 
   const { tenant_id } = payload;
 
+  // tenant_id required for list
+  if (typeof tenant_id !== "number" || tenant_id < 1) {
+    return errorResponse("invalid_tenant_id", "tenant_id must be a positive number", 400);
+  }
+
   const { data, error, status } = await callRpc("get_tenant_users", {
     p_tenant_id: tenant_id,
   });
@@ -287,40 +307,3 @@ async function handleList(payload: TenantUserManagementPayload): Promise<Respons
     data,
   } as TenantUserOperationResult);
 }
-
-/* To invoke locally:
-
-  1. Run `supabase start`
-  2. Make HTTP requests:
-
-  # CREATE
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/tenant_user_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"create","tenant_id":1,"user_id":"123e4567-e89b-12d3-a456-426614174000","role":"admin"}'
-
-  # UPDATE
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/tenant_user_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"update","tenant_id":1,"user_id":"123e4567-e89b-12d3-a456-426614174000","role":"owner"}'
-
-  # PAUSE
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/tenant_user_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"pause","tenant_id":1,"user_id":"123e4567-e89b-12d3-a456-426614174000","reason":"Temporary suspension"}'
-
-  # RESUME
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/tenant_user_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"resume","tenant_id":1,"user_id":"123e4567-e89b-12d3-a456-426614174000"}'
-
-  # LIST
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/tenant_user_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"list","tenant_id":1}'
-
-*/

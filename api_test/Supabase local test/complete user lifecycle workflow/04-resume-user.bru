@@ -1,0 +1,59 @@
+meta {
+  name: 04 - Resume User
+  type: http
+  seq: 4
+}
+
+post {
+  url: http://127.0.0.1:54321/functions/v1/tenant_user_management
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{service_api_key}}
+  Accept: application/json
+  User-Agent: Bruno/1.0
+}
+
+body:json {
+  {
+    "action": "resume",
+    "email": "{{test_user_email}}"
+  }
+}
+
+tests {
+  test("User resumed successfully", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.be.true;
+    expect(res.body.message).to.include("resumed");
+  });
+
+  test("User status is active", function() {
+    expect(res.body.data.status).to.equal("active");
+  });
+}
+
+docs {
+  # Paso 4: Reanudar Usuario
+
+  Reactivar un usuario previamente pausado, restaurando su acceso al sistema.
+  
+  **Acción**: `resume`
+  **Endpoint**: `tenant_user_management`
+  
+  ## Parámetros:
+  - `email`: Email del usuario a reanudar
+  
+  ## Resultado esperado:
+  - Usuario reactivado en `auth.users`
+  - Status cambiado a "active" en `public.tenant_users`
+  - Acceso restaurado
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

@@ -189,28 +189,3 @@ async function handleStatus(payload: SchemaManagementPayload): Promise<Response>
     data: statusData,
   } as SchemaOperationResult);
 }
-
-/* To invoke locally:
-
-  1. Run `supabase start`
-  2. Make HTTP requests:
-
-  # RECORD
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/schema_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"record","schema_name":"tenant_000001","migration_name":"20260130_add_products","checksum":"abc123"}'
-
-  # LIST
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/schema_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"list","schema_name":"tenant_000001"}'
-
-  # STATUS
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/schema_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"status","schema_name":"tenant_000001"}'
-
-*/

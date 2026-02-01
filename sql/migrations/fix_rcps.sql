@@ -228,10 +228,11 @@ GRANT EXECUTE ON FUNCTION public.create_store_tenant(text, text, text, text, big
 -- ============================================================================
 
 DROP FUNCTION IF EXISTS public.create_tenant_user(bigint, uuid, text);
+DROP FUNCTION IF EXISTS public.create_tenant_user(text, bigint, text, text, uuid);
 
 CREATE OR REPLACE FUNCTION public.create_tenant_user(
-  p_tenant_id bigint,
   p_email text,
+  p_tenant_id bigint DEFAULT NULL,
   p_name text DEFAULT NULL,
   p_role text DEFAULT 'admin',
   p_user_id uuid DEFAULT NULL
@@ -309,11 +310,11 @@ EXCEPTION
 END;
 $$;
 
-COMMENT ON FUNCTION public.create_tenant_user(bigint, text, text, text, uuid) IS 
+COMMENT ON FUNCTION public.create_tenant_user(text, bigint, text, text, uuid) IS 
 'Creates tenant user by email. Looks up user_id from auth.users or accepts explicit user_id.';
 
-REVOKE ALL ON FUNCTION public.create_tenant_user(bigint, text, text, text, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.create_tenant_user(bigint, text, text, text, uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.create_tenant_user(text, bigint, text, text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_tenant_user(text, bigint, text, text, uuid) TO service_role;
 
 -- ============================================================================
 -- 4. RPC: update_superadmin (include name and email)

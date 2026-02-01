@@ -1,0 +1,59 @@
+meta {
+  name: 03 - Pause User
+  type: http
+  seq: 3
+}
+
+post {
+  url: http://127.0.0.1:54321/functions/v1/tenant_user_management
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{service_api_key}}
+  Accept: application/json
+  User-Agent: Bruno/1.0
+}
+
+body:json {
+  {
+    "action": "pause",
+    "email": "{{test_user_email}}"
+  }
+}
+
+tests {
+  test("User paused successfully", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.be.true;
+    expect(res.body.message).to.include("paused");
+  });
+
+  test("User status is suspended", function() {
+    expect(res.body.data.status).to.equal("suspended");
+  });
+}
+
+docs {
+  # Paso 3: Pausar Usuario
+
+  Suspender temporalmente al usuario, bloqueando su acceso al sistema.
+  
+  **Acción**: `pause`
+  **Endpoint**: `tenant_user_management`
+  
+  ## Parámetros:
+  - `email`: Email del usuario a pausar
+  
+  ## Resultado esperado:
+  - Usuario marcado como suspendido en `auth.users`
+  - Status cambiado a "suspended" en `public.tenant_users`
+  - Acceso bloqueado a través de políticas RLS
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

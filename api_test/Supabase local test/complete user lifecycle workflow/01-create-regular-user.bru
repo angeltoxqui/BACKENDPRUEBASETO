@@ -1,0 +1,55 @@
+meta {
+  name: 01 - Register User (without tenant)
+  type: http
+  seq: 1
+}
+
+// Step 1: Create user in Supabase Auth via Admin API
+post {
+  url: http://127.0.0.1:54321/auth/v1/admin/users
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{service_api_key}}
+  Accept: application/json
+  User-Agent: Bruno/1.0
+}
+
+body:json {
+  {
+    "email": "{{test_user_email}}",
+    "password": "{{test_user_password}}",
+    "email_confirm": true
+  }
+}
+
+// Step 2: Register user mapping in tenant_user_management (orphan if tenant_id omitted)
+post {
+  url: http://127.0.0.1:54321/functions/v1/tenant_user_management
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{service_api_key}}
+  Accept: application/json
+  User-Agent: Bruno/1.0
+}
+
+body:json {
+  {
+    "action": "create",
+    "email": "{{test_user_email}}",
+    "name": "{{test_user_name}}",
+    "role": "admin"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

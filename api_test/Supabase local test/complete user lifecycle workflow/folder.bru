@@ -1,0 +1,40 @@
+headers {
+  Authorization: Bearer {{service_api_key}}
+  Content-Type: application/json
+}
+
+docs {
+  # Complete User Lifecycle Workflow
+
+  Este workflow demuestra el ciclo de vida completo de un usuario en el sistema:
+
+  ## Flujo Principal:
+  
+  1. **Registrar Usuario (sin tenant)** - Usuario queda como "huérfano" con tenant_id = NULL
+  2. **Actualizar Usuario** - Modificar información del usuario
+  3. **Pausar Usuario** - Suspender temporalmente al usuario
+  4. **Reanudar Usuario** - Reactivar usuario pausado
+  5. **Promover a Superadmin** - Otorgar privilegios de superadmin
+  6. **Quitar de Superadmin** - Remover privilegios de superadmin
+  7. **Crear Tienda del Usuario** - Crear tienda y asignar tenant_id al usuario
+  8. **Pausar Tienda** - Suspender la tienda del usuario
+  9. **Reanudar Tienda** - Reactivar la tienda
+
+  ## Arquitectura de Usuarios:
+  
+  Los usuarios pueden existir con `tenant_id = NULL` (huérfanos).
+  
+  Flujo típico:
+  1. Usuario signup en Supabase Auth → obtiene user_id
+  2. Se registra aquí → tenant_users con tenant_id = NULL
+  3. Superadmin crea su tienda → se asigna tenant_id
+
+  ## Variables de Bruno:
+  - `{{service_api_key}}` - Service role key de Supabase
+  - `{{test_user_email}}` - Email del usuario de prueba
+  - `{{test_user_name}}` - Nombre del usuario de prueba
+  - `{{test_store_name}}` - Nombre de la tienda de prueba
+
+  ## Requisito:
+  El usuario debe existir en `auth.users` ANTES de registrarlo.
+}

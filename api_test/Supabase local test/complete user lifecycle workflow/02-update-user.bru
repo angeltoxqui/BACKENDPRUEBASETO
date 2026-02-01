@@ -1,0 +1,60 @@
+meta {
+  name: 02 - Update User Information
+  type: http
+  seq: 2
+}
+
+post {
+  url: http://127.0.0.1:54321/functions/v1/tenant_user_management
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{service_api_key}}
+}
+
+body:json {
+  {
+    "action": "update",
+    "email": "{{test_user_email}}",
+    "name": "{{test_user_name}} Updated",
+    "role": "user"
+  }
+}
+
+tests {
+  test("User updated successfully", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.be.true;
+    expect(res.body.data.email).to.equal(bru.getEnvVar("test_user_email"));
+  });
+
+  test("User name was updated", function() {
+    expect(res.body.data.name).to.include("Updated");
+  });
+}
+
+docs {
+  # Paso 2: Actualizar Información del Usuario
+
+  Actualizar la información del usuario existente.
+  
+  **Acción**: `update`
+  **Endpoint**: `tenant_user_management`
+  
+  ## Parámetros:
+  - `email`: Email del usuario a actualizar
+  - `name`: Nuevo nombre del usuario
+  - `role`: Rol actual (mantener o cambiar)
+  
+  ## Resultado esperado:
+  - Información actualizada en `auth.users`
+  - Metadatos actualizados en `public.tenant_users`
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

@@ -1,0 +1,65 @@
+meta {
+  name: 09 - Resume User Store
+  type: http
+  seq: 9
+}
+
+post {
+  url: http://127.0.0.1:54321/functions/v1/tenant_management
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{service_api_key}}
+}
+
+body:json {
+  {
+    "action": "resume",
+    "tenant_id": {{tenant_id}}
+  }
+}
+
+tests {
+  test("Store resumed successfully", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.be.true;
+    expect(res.body.message).to.include("resumed");
+  });
+
+  test("Store status is active", function() {
+    expect(res.body.data.status).to.equal("active");
+  });
+
+  test("Tenant ID matches", function() {
+    expect(res.body.data.tenant_id).to.equal(parseInt(bru.getVar("tenant_id")));
+  });
+}
+
+docs {
+  # Paso 9: Reanudar Tienda del Usuario
+
+  Reactivar una tienda previamente pausada, restaurando el acceso completo.
+  
+  **Acción**: `resume`
+  **Endpoint**: `tenant_management`
+  
+  ## Parámetros:
+  - `tenant_id`: ID del tenant a reanudar
+  
+  ## Resultado esperado:
+  - Status del tenant cambiado a "active" en `public.tenants`
+  - Acceso restaurado para todos los usuarios del tenant
+  - Operaciones del tenant habilitadas
+  
+  ## Nota:
+  Completa el ciclo de vida del usuario y su tienda.
+  La tienda vuelve a estar completamente operativa.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

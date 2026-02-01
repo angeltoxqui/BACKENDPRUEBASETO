@@ -1,16 +1,101 @@
-y # Plan: Integración y flujo local con Supabase CLI
+# Plan: Integración y flujo local con Supabase CLI
 
 ## Objetivo
-Proveer un plan concreto para: desarrollar localmente con `supabase` CLI, aplicar RLS por tenant (schema‑per‑tenant), exponer APIs tenant‑seguras vía Edge Functions/RPC y adaptar el backend y tests al flujo local.
+Proveer un plan actualizado y operativo para: trabajar localmente con la `supabase` CLI, aplicar migraciones incrementales (RLS por tenant), exponer APIs tenant‑seguras vía Edge Functions/RPC y adaptar el backend y tests al nuevo contrato centrado en email-based user management para una mejor UX web.
 
-## Resumen de decisiones
-- Multi‑tenant: **schema‑per‑tenant** usando `search_path` (ya acordado).
-- **Estrategia principal: Edge Functions** para toda la lógica posible, minimizando acceso directo a DB.
-- **Migraciones incrementales**: crear cada tabla individualmente después de validación completa.
-- **Push gradual**: aplicar cambios progresivamente a DB remota con `supabase db push`.
-- Cada migración incluye: tabla + roles + RLS + validación antes del push.
+## Cambio de decisión clave (2026-01-30)
+Se adopta oficialmente el uso de *email* como identificador primario para los flujos de creación e invitación de usuarios (superadmins, owners, tenant users). Esto simplifica enormemente la experiencia web del cliente y evita exponer UUIDs en formularios o URLs.
 
-## Fases y pasos
+Impactos principales:
+- RPCs de provisioning y gestión se actualizarán para aceptar `email` y `name` como parámetros principales (con `user_id` opcional).
+- Migraciones SQL deberán añadir y sincronizar columnas `email` y `name` en `public.superadmins` y `public.tenant_users`.
+- Edge Functions pasan a validar emails, resolver `user_id` en `auth.users` y llamar a RPCs actualizados.
+- Colecciones de prueba (Bruno) y documentación curl actualizadas al nuevo contrato.
+
+## Resumen de decisiones (actualizado)
+- Multi‑tenant: **schema‑per‑tenant** usando `search_path` (sin cambios).
+- Identificador principal: **email** para creación/invitación (nuevo).
+- Estrategia: **Edge Functions** como fachada HTTP + RPCs `SECURITY DEFINER` para DDL/DML privilegiado.
+- Migraciones: incrementales, con helpers para lookup/email-sync y triggers.
+
+## Fases y pasos (actualizado)
+
+Fase 0 — Preparación (sin cambios operativos)
+- `supabase/config.toml` validado.
+- `sql/public.schema.sql` como snapshot de referencia.
+- `.env.example` debe contener: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWKS_URL`, `DATABASE_URL`, `MASTER_DATABASE_URL`, `TENANT_HOST_MAP_JSON`, `TENANT_ORIGINS_JSON`, además de `SB_LOCAL_*` para testing local.
+
+Fase 1 — Flujo local con Supabase CLI (sin cambios en comandos)
+- `supabase start` para levantar DB y Edge runtime local.
+- Usar `supabase migration new` → editar migración → `supabase migration up` o `supabase db push`.
+
+Fase 2 — Migraciones y RPCs (adaptado a email-based)
+- Orden recomendado de migraciones:
+    1. `tenants` (base)
+    2. `superadmins` (+ columna `name`, `email`)
+    3. `tenant_users` (+ columnas `name`, `email`, `status`)
+    4. `schema_migration_history`
+    5. Helpers (email validation, lookup, sync triggers)
+    6. RPCs actualizados (create_superadmin, create_store_tenant, create_tenant_user, update_* )
+
+- Cada migración debe ser idempotente y usar `IF NOT EXISTS` para columnas e índices.
+- Agregar triggers `sync_email_from_auth()` para auto-popular `email` cuando `user_id` venga presente.
+- RPCs deben aceptar `email` y `name` (con `user_id` opcional) y devolver `jsonb` con `email`, `name`, `user_id`, `tenant_id` y `schema_name`.
+
+Fase 3 — Edge Functions (actualización y despliegue)
+- Actualizar `_shared/types.ts` para reflejar payloads basados en `email`.
+- Edge Functions que llaman a RPCs: validar email, resolver `user_id` con RPC helper si necesario, invocar RPCs actualizados usando `service_role` key.
+- Mantener `deno.json` y `import_map.json` sin cambios salvo imports internos.
+
+Fase 4 — Tests y Bruno Collections
+- Actualizar `.bru` collections: crear superadmin/tenant/tenant_user usando `email` y `name`.
+- Documentar ejemplos curl en `docs/api_testing_examples.md`.
+
+Fase 5 — Deploy gradual
+- Aplicar migraciones localmente, ejecutar full test suite (Bruno + SQL checks).
+- Hacer `supabase db push --dry-run` y revisar diffs, luego `supabase db push` a remota.
+- Deploy Edge Functions con `supabase functions deploy <name>`.
+
+## Notas operativas y recomendaciones
+- Backward compatibility: `user_id` se mantiene como FK a `auth.users.id`. Los endpoints aceptan `user_id` opcional para migraciones y scripts internos.
+- Seguridad: usar `service_role` key solo en Edge Functions y backend server; nunca en frontend. Edge Functions deben validar y limitar input.
+- Auto-id sincronizado: la implementación actual usa `MAX(tenant_id) + 1` para generar `tenant_id`; si se requiere garantía estricta user_id==tenant_id considerar una secuencia compartida o un paso en la RPC que asigne ambos IDs atómicamente.
+- Rollback: antes de aplicar a remota, snapshot/backup de la DB y pruebas en staging.
+
+## Entregables (actualizado)
+- Migraciones SQL nuevas: `sql/migrations/fix_columns.sql`, `fix_helpers.sql`, `fix_rcps.sql` (ya preparadas en el repo).
+- Edge Functions actualizadas: `superadmin_management`, `tenant_management`, `tenant_user_management`.
+- Bruno Collections actualizadas en `api_test/Supabase local test/`.
+- Documentación: `docs/api_testing_examples.md` y `openmemory.md` actualizados.
+
+## Comandos de ejemplo (resumido)
+```bash
+# Levantar entorno local
+supabase start
+
+# Crear y aplicar migración localmente
+supabase migration new add_tenant_user_email
+# editar archivo generado -> luego
+supabase migration up
+
+# Despliegue Edge Functions
+supabase functions deploy superadmin_management
+supabase functions deploy tenant_management
+supabase functions deploy tenant_user_management
+
+# Dry-run y push a remota
+supabase db push --dry-run
+supabase db push
+```
+
+## Checklist rápida (completa este plan)
+- [ ] Aplicar migraciones `fix_columns.sql`, `fix_helpers.sql`, `fix_rcps.sql` en entorno local
+- [ ] Desplegar Edge Functions actualizadas y validar con Bruno
+- [ ] Ejecutar `supabase db push --dry-run` y revisar
+- [ ] Deploy a remota con backup
+
+--
+Actualizado para reflejar la decisión de UX: **email-based user management**. Mantener comunicación si quieres que aplique estas migraciones directamente en el entorno local o que despliegue Edge Functions.
 
 Fase 0 — Preparación
 - Añadir/validar `supabase/config.toml` en el repo (ya presente).

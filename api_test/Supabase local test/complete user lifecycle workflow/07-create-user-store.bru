@@ -1,0 +1,82 @@
+meta {
+  name: 07 - Create User Store (Tenant)
+  type: http
+  seq: 7
+}
+
+post {
+  url: http://127.0.0.1:54321/functions/v1/tenant_management
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{service_api_key}}
+  Accept: application/json
+  User-Agent: Bruno/1.0
+}
+
+body:json {
+  {
+    "action": "create",
+    "name": "{{test_store_name}}",
+    "owner_email": "{{test_user_email}}",
+    "owner_name": "{{test_user_name}}",
+    "plan": "basic"
+  }
+}
+
+tests {
+  test("Store created successfully", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.be.true;
+    expect(res.body.data.owner_email).to.equal(bru.getEnvVar("test_user_email"));
+  });
+
+  test("Store has correct plan", function() {
+    expect(res.body.data.plan).to.equal("basic");
+  });
+
+  test("Store has owner assigned", function() {
+    expect(res.body.data.owner_email).to.equal(bru.getEnvVar("test_user_email"));
+  });
+  
+  // Guardar tenant_id para siguientes requests
+  test("Save tenant ID for next steps", function() {
+    if (res.body.data && res.body.data.tenant_id) {
+      bru.setVar("tenant_id", res.body.data.tenant_id.toString());
+    }
+  });
+}
+
+docs {
+  # Paso 7: Crear Tienda del Usuario
+
+  Crear una tienda (tenant) y asignar el usuario como propietario.
+  
+  **Acción**: `create`
+  **Endpoint**: `tenant_management`
+  **RPC utilizada**: `create_store_tenant` (corrected logic)
+  
+  ## Parámetros:
+  - `name`: Nombre de la tienda
+  - `owner_email`: Email del usuario propietario
+  - `owner_name`: Nombre del propietario
+  - `plan`: Plan de suscripción ("basic", "pro", "enterprise")
+  
+  ## Resultado esperado:
+  - Nuevo tenant creado en `public.tenants`
+  - Schema `tenant_000XXX` creado con estructura completa
+  - Usuario asignado como owner en `public.tenant_users`
+  - Migraciones aplicadas al nuevo schema
+  
+  ## Nota importante:
+  Usa `create_store_tenant` que crea el tenant PRIMERO y luego asigna el owner.
+  No confundir con `create_tenant_user` que es para usuarios adicionales.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

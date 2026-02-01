@@ -1,0 +1,62 @@
+meta {
+  name: 06 - Remove from Superadmin
+  type: http
+  seq: 6
+}
+
+post {
+  url: http://127.0.0.1:54321/functions/v1/superadmin_management
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{service_api_key}}
+  Accept: application/json
+  User-Agent: Bruno/1.0
+}
+
+body:json {
+  {
+    "action": "delete",
+    "email": "{{test_user_email}}"
+  }
+}
+
+tests {
+  test("Superadmin privileges removed successfully", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.be.true;
+    expect(res.body.message).to.include("removed");
+  });
+
+  test("User is no longer superadmin", function() {
+    expect(res.body.data.is_superadmin).to.be.false;
+  });
+}
+
+docs {
+  # Paso 6: Quitar de Superadmin
+
+  Remover privilegios de superadministrador del usuario.
+  
+  **Acción**: `delete`
+  **Endpoint**: `superadmin_management`
+  
+  ## Parámetros:
+  - `email`: Email del superadmin a remover
+  
+  ## Resultado esperado:
+  - Usuario removido de `public.superadmins`
+  - Pérdida de acceso a funciones de administración global
+  - Retorno a usuario regular
+  
+  ## Nota:
+  El usuario mantiene su cuenta en `auth.users` y `public.tenant_users`
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

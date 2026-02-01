@@ -1,0 +1,67 @@
+meta {
+  name: 08 - Pause User Store
+  type: http
+  seq: 8
+}
+
+post {
+  url: http://127.0.0.1:54321/functions/v1/tenant_management
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{service_api_key}}
+  Accept: application/json
+  User-Agent: Bruno/1.0
+}
+
+body:json {
+  {
+    "action": "pause",
+    "tenant_id": {{tenant_id}}
+  }
+}
+
+tests {
+  test("Store paused successfully", function() {
+    expect(res.status).to.equal(200);
+    expect(res.body.success).to.be.true;
+    expect(res.body.message).to.include("paused");
+  });
+
+  test("Store status is suspended", function() {
+    expect(res.body.data.status).to.equal("suspended");
+  });
+
+  test("Tenant ID matches", function() {
+    expect(res.body.data.tenant_id).to.equal(parseInt(bru.getVar("tenant_id")));
+  });
+}
+
+docs {
+  # Paso 8: Pausar Tienda del Usuario
+
+  Suspender la tienda (tenant), bloqueando el acceso de todos sus usuarios.
+  
+  **Acción**: `pause`
+  **Endpoint**: `tenant_management`
+  
+  ## Parámetros:
+  - `tenant_id`: ID del tenant a pausar (guardado del paso anterior)
+  
+  ## Resultado esperado:
+  - Status del tenant cambiado a "suspended" en `public.tenants`
+  - Acceso bloqueado para todos los usuarios del tenant
+  - Operaciones del tenant bloqueadas por middleware
+  
+  ## Nota:
+  Este paso requiere que el `tenant_id` haya sido guardado del paso anterior.
+  Pausa toda la operación de la tienda.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

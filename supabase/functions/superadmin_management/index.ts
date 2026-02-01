@@ -3,13 +3,13 @@
 // Actions: create, update, pause, resume
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { callRpc } from "..//_shared/supabase-client.ts";
+import { callRpc } from "../_shared/supabase-client.ts";
 import {
   SuperadminManagementPayload,
   SuperadminOperationResult,
   jsonResponse,
   errorResponse,
-} from "..//_shared/types.ts";
+} from "../_shared/types.ts";
 
 /**
  * Handler principal de superadmin_management
@@ -252,40 +252,3 @@ async function handleList(payload: SuperadminManagementPayload): Promise<Respons
     data,
   } as SuperadminOperationResult);
 }
-
-/* To invoke locally:
-
-  1. Run `supabase start`
-  2. Make HTTP requests:
-
-  # CREATE
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/superadmin_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"create","user_id":"123e4567-e89b-12d3-a456-426614174000","email":"admin@example.com"}'
-
-  # UPDATE
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/superadmin_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"update","user_id":"123e4567-e89b-12d3-a456-426614174000","email":"newemail@example.com"}'
-
-  # PAUSE
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/superadmin_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"pause","user_id":"123e4567-e89b-12d3-a456-426614174000","reason":"Temporary suspension"}'
-
-  # RESUME
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/superadmin_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"resume","user_id":"123e4567-e89b-12d3-a456-426614174000"}'
-
-  # LIST
-  curl -X POST 'http://127.0.0.1:54321/functions/v1/superadmin_management' \
-    -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
-    -H 'Content-Type: application/json' \
-    -d '{"action":"list"}'
-
-*/
