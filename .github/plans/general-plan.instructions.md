@@ -1,53 +1,238 @@
 ---
-GASTROPOS-Pro — Plan General (MVP → SaaS) — reescrito para stack actual
+# SETOI Backend - Plan Maestro Unificado
+**Migración FastAPI + Supabase a Arquitectura Edge Functions**
 
-Resumen
--------
-Plan alineado con decisiones técnicas actuales: FastAPI, Pydantic v2 (pydantic-settings), SQLAlchemy 2.x y Supabase (Auth + PostgreSQL schema‑per‑tenant). Objetivo inmediato: backend FastAPI multi‑tenant por schema, seguro y con código de negocio sin awareness de tenant.
+## 🎯 OBJETIVO PRINCIPAL
+Unificar el backend FastAPI con Supabase eliminando direct DB access, implementando tenant tokens reutilizables (3 meses), y migrando toda la lógica de negocio a Edge Functions manteniendo la compatibilidad de API.
 
-Estado actual (13 Ene 2026)
-- Seguridad: validación de JWT Supabase vía JWKS (RS256) ya está implementada.
-- DB: `DATABASE_URL`/`MASTER_DATABASE_URL` ya están expuestas en Settings; `get_db()` es dependency generator y soporta `search_path` por request.
-- Testing: se arreglaron bloqueos de pytest por hooks deprecated y se endurecieron tests para entornos SQLite vs Postgres.
+## 📊 ESTADO ACTUAL (Febrero 2026)
+### ✅ COMPLETADO (según supabase-cli-improvement-plan.md)
+- **Supabase Infrastructure**: 47 migraciones aplicadas exitosamente
+- **Edge Functions**: 5 operativas (`tenant_management`, `superadmin_management`, etc.)
+- **RPCs**: 25+ funciones `SECURITY DEFINER` implementadas y validadas
+- **Database Schema**: Todas las tablas public (tenants, superadmins, tenant_users) + RLS policies
+- **CLI Workflow**: `supabase start`, migraciones locales, Edge Functions deployment
+- **Environment**: `.env.local` para desarrollo con Supabase CLI
+- **Email-based Management**: Sistema de identificación por email implementado
+- **Tenant Provisioning**: RPC `create_store_tenant()` completamente funcional
+- **Security**: JWKS validation, tenant middleware, search_path management
 
-1. Visión y objetivo
-- Entregar un backend FastAPI SaaS multi‑tenant (schema‑per‑tenant) con APIs estables, seguridad centralizada (JWKS) y pruebas que garanticen aislamiento entre tenants.
+### 🔄 EN PROGRESO
+- **FastAPI Integration**: Backend aún usa direct DB queries
+- **Edge Function Proxies**: FastAPI routers no integrados con Edge Functions
+- **Frontend Auth Migration**: Aún usa endpoints auth propios vs Supabase Auth directo
 
-2. Fases principales (resumidas)
-- Fase 0 — Preparación (env, acceso Supabase, bootstrap SQL): validar JWKS, crear tenant template (completado para demo).
-- Fase 1 — Seguridad y middleware (2 semanas): implementar `JWKSManager`, `get_current_user`, `get_current_superadmin`, `TenantMiddleware`, y `get_db()` que fija `search_path` por request.
-- Fase 2 — Provisioning y routers (2 semanas): `POST /api/super-admin/stores` (RPC `public.create_store_tenant`), refactor routers para usar dependencias.
-- Fase 3 — Core APIs (3-5 semanas): inventory, products, orders, tables, cashier con tests e2e.
-- Fase 4 — Harden & Ops (2-4 semanas): Alembic por schema, CI/CD, secret management, observabilidad.
+### 📋 PRINCIPIOS TÉCNICOS
+- **Zero Direct DB**: Toda lógica vía Edge Functions
+- **Tenant Tokens**: 3 meses cache, renovación automática
+- **API Compatibility**: Mantener response schemas existentes
+- **Code Reuse**: Migrar lógica actual, no reescribir
+- **DNS Resolution**: tenant-{id}.domain.com → tenant_schema
 
-3. Principios técnicos
-- Pydantic v2: `ConfigDict`/`model_config`, `pydantic-settings` para carga de `.env`.
-- SQLAlchemy 2.x: `sessionmaker`, patrón `with Session() as session`, `Session.info` y ejecución explícita de `SET search_path` por request.
-- Supabase Auth: validar JWT via JWKS (RS256). No emitir tokens Supabase con `SECRET_KEY` local.
-- Tenants: schema‑per‑tenant; `public.tenants` y `public.tenant_users` como fuente de verdad para metadata y mappings.
+## 🚀 FASES DE IMPLEMENTACIÓN
 
-4. Implementación segura de `search_path`
-- Resolver tenant en middleware (Host o claim `tenant_id`).
-- En `get_db()` abrir `Session()` y ejecutar inmediatamente la instrucción SQL parametrizada para fijar `search_path`:
-	```python
-	session.execute(text("SELECT set_config('search_path', :sp, true)"), {"sp": f"{tenant_schema},public"})
-	session.commit()
-	```
-- Validar/whitelist el `tenant_schema` contra `public.tenants` antes de usarlo.
+### FASE 1: FASTAPI → EDGE FUNCTIONS INTEGRATION (1-2 semanas)
+**Objetivo:** Integrar FastAPI con las Edge Functions ya operativas, eliminando direct DB access.
 
-5. Seguridad y dependencias reutilizables
-- `JWKSManager` con TTL para cachear claves JWKS.
-- `get_current_user()` devuelve claims del token validado.
-- `get_current_superadmin()` verifica en `public.superadmins`.
+**Estado Base:**
+- ✅ Edge Functions: 5 functions deployed y funcionando
+- ✅ RPCs: 25+ functions con tenant provisioning completo
+- ✅ Supabase CLI: Workflow establecido con `.env.local`
+- ⏳ FastAPI: Aún usa direct DB queries
 
-6. Testing y QA
-- Unit tests: validación de tokens, parsing de tenants.
-- Integration: dos schemas con datos diferenciados y pruebas de aislamiento.
+**Entregables:**
+- `EdgeFunctionClient` integrado con `backend/app/core/client/edge_client.py` existente
+- Router proxies: FastAPI → Edge Functions calls
+- Eliminación auth endpoints propios → usar Supabase Auth directo
+- Tests integración FastAPI ↔ Edge Functions
 
-7. Entregables por sprint
-- Sprint 1: `security.py` (JWKSManager), tests unitarios.
-- Sprint 2: `TenantMiddleware`, `get_db()` con `search_path`, registrar middleware en `main.py`.
-- Sprint 3: Provisioning endpoint y routers refactorizados.
+**PBIs relacionados:** PBI-001, PBI-002
+
+### FASE 2: ROUTER MIGRATION (2-3 semanas)
+**Objetivo:** Migrar routers FastAPI para usar Edge Functions como proxy.
+
+**Estado Base:**
+- ✅ Public schema RPCs: tenant_management, superadmin_management funcionando
+- ⏳ Tenant-specific RPCs: inventory, orders, tables (por crear)
+- ⏳ FastAPI routers: usan direct DB access
+
+**Entregables:**
+- Public schema migration: superadmin, tenant_user endpoints → Edge Functions
+- Nuevas Edge Functions: inventory_management, orders_management, tables_management  
+- FastAPI router refactor: protected/private → Edge proxies
+- API compatibility maintained (response schemas)
+
+**PBIs relacionados:** PBI-003, PBI-004
+
+### FASE 3: EDGE FUNCTIONS EXPANSION (2 semanas)
+**Objetivo:** Crear Edge Functions faltantes para business operations.
+
+**Entregables:**
+- business_operations Edge Function
+- user_management Edge Function
+- reporting Edge Function
+- Integration tests FastAPI ↔ Edge
+
+**PBIs relacionados:** PBI-005, PBI-006
+
+### FASE 4: SECURITY & DNS ENHANCEMENT (1 semana)
+**Objetivo:** Hardening de seguridad y mejora de tenant resolution.
+
+**Entregables:**
+- DNS-based tenant routing refinement
+- Security headers enhancement
+- Rate limiting implementation
+- Audit logging
+
+**PBIs relacionados:** PBI-007, PBI-008
+
+## 🛠️ SETUP & ENVIRONMENT
+
+### Desarrollo Local (Supabase CLI)
+```bash
+# Levantar stack completo
+supabase start
+
+# Aplicar migraciones (47 total implementadas)
+supabase migration up
+
+# Deploy Edge Functions localmente
+supabase functions serve
+
+# Aplicar cambios a remoto
+supabase db push --dry-run
+supabase db push
+```
+
+### Variables de Entorno
+**Archivo:** `.env.local` (desarrollo con Supabase CLI)
+```bash
+# Supabase (local development)
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_ANON_KEY=eyJ...
+SUPABASE_SERVICE_ROLE_KEY=eyJ...
+SUPABASE_JWKS_URL=http://127.0.0.1:54321/auth/v1/.well-known/jwks.json
+
+# Database (local PostgreSQL)
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+MASTER_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+
+# Tenant Configuration
+TENANT_HOST_MAP_JSON='{"tenant-000001.localhost": "tenant_000001"}'
+TENANT_ORIGINS_JSON='{"tenant_000001": ["http://localhost:3000"]}'
+```
+
+### Stack Actual
+- **Database**: PostgreSQL via Supabase (local: port 54322)
+- **Auth**: Supabase Auth (local: incluido en :54321)
+- **Edge Functions**: Deno runtime (local: :54321/functions/v1/)
+- **Backend**: FastAPI (local: :8000)
+- **CLI**: Supabase CLI para migraciones y deployment
+### Supabase CLI Testing
+```bash
+# Reset y recrear DB local
+supabase db reset --linked
+
+# Validar migraciones
+supabase migration list
+supabase migration up
+
+# Test Edge Functions
+curl -X POST 'http://127.0.0.1:54321/functions/v1/tenant_management' \
+  -H 'Authorization: Bearer <SERVICE_ROLE_KEY>' \
+  -H 'Content-Type: application/json' \
+  -d '{"action": "list"}'
+```
+
+### Bruno API Collections
+**Ubicación**: `api_test/Supabase local test/`
+- Tenant Management tests
+- Superadmin Management tests  
+- Tenant User Management tests
+- Schema Migration tests
+### Test Utilities (backend/tests/utils/)
+```python
+# test_helpers.py - Funciones reutilizables
+def get_auth_headers(tenant_id: str, role: str = "admin") -> dict:
+    """Headers estándar para autenticación"""
+    
+def get_test_payload(action: str, data: dict) -> dict:
+    """Payload estándar para Edge Functions"""
+    
+def assert_edge_fastapi_match(endpoint: str, payload: dict):
+    """Verificar que FastAPI proxy = Edge Function direct"""
+
+# tenant_fixtures.py - Fixtures compartidas
+@pytest.fixture
+def mock_tenant_token():
+    """Token tenant válido para tests"""
+    
+@pytest.fixture 
+def edge_client():
+    """Cliente configurado para Edge Functions"""
+```
+
+### Reutilización en Core
+- **edge_client.py**: Cliente Supabase configurado ✓
+- **cookies_management.py**: Manejo de tenant tokens
+- **request_management.py**: Headers y payloads estándar
+
+## 📋 PRODUCT BACKLOG ITEMS (PBIs)
+
+### PBI-001: Implementar Tenant Token System
+**Epic:** Fase 1 - Token System  
+**Priority:** High  
+**Effort:** 8 story points  
+
+### PBI-002: Cookie Management Integration
+**Epic:** Fase 1 - Token System  
+**Priority:** High  
+**Effort:** 5 story points  
+
+### PBI-003: Migrate Protected Routers to Edge Proxies
+**Epic:** Fase 2 - Router Refactor  
+**Priority:** High  
+**Effort:** 13 story points  
+
+### PBI-004: Migrate Private Routers to Edge Proxies  
+**Epic:** Fase 2 - Router Refactor  
+**Priority:** High  
+**Effort:** 8 story points  
+
+### PBI-005: Create Business Operations Edge Function
+**Epic:** Fase 3 - Edge Functions  
+**Priority:** Medium  
+**Effort:** 8 story points  
+
+### PBI-006: Integration Tests FastAPI ↔ Edge Functions
+**Epic:** Fase 3 - Edge Functions  
+**Priority:** Medium  
+**Effort:** 5 story points  
+
+### PBI-007: DNS Tenant Routing Enhancement
+**Epic:** Fase 4 - Security  
+**Priority:** Medium  
+**Effort:** 5 story points  
+
+### PBI-008: Security Headers & Rate Limiting
+**Epic:** Fase 4 - Security  
+**Priority:** Medium  
+**Effort:** 3 story points  
+
+## 🎯 ENTREGA FINAL
+- ✅ Zero direct DB queries en FastAPI
+- ✅ Tenant tokens funcionando (3 meses)  
+- ✅ Edge Functions handling toda la lógica
+- ✅ Tests reutilizables y mantenibles
+- ✅ DNS-based tenant routing optimizado
+- ✅ API compatibility preservada
+
+## 🔗 ENLACES
+- **Documentación técnica**: `/docs/backend_details.md`
+- **Setup local**: `/docs/QUICK_START.md`  
+- **API contracts**: `/docs/endpoints_*.md`
+- **Edge Functions**: `/supabase/functions/`
+- **Test examples**: `/backend/tests/integration/`
 - Sprint 4: Core APIs + e2e.
 - Sprint 5: Alembic, CI/CD, producción.
 
@@ -68,10 +253,10 @@ Actualización (15 Ene 2026)
 - Estado: Se aplicaron varios cambios operativos para facilitar testing local y
 	la migración a un flujo de CI más limpio.
 - Cambios realizados:
-	- `Settings` ahora carga por defecto `(.env, .env.docker)` y acepta
+	- `Settings` ahora carga por defecto `(.env, .env.local)` y acepta
 		`SETTINGS_ENV_FILE` para forzar otro archivo de entorno cuando se necesite.
-	- Se añadió soporte para el alias `DOCKER_TEST_MASTER_DATABASE_URL` que
-		puede actuar como `MASTER_DATABASE_URL` en entornos de prueba (docker).
+	- Se añadió soporte para el alias `TEST_MASTER_DATABASE_URL` que
+		puede actuar como `MASTER_DATABASE_URL` en entornos de prueba.
 	- Tests: se dejó el balance entre unit/integración — unit tests usan
 		SQLite por defecto; tests de integración usan `MASTER_DATABASE_URL`.
 	- `manage.py`: simplificación de comandos de test — ahora `test` y `test-all`.
@@ -80,9 +265,9 @@ Actualización (15 Ene 2026)
 		tenancy fue marcado como tal y adaptado para leer el DSN desde Settings.
 
 - Decisiones tomadas:
-	- Mantener `.env` como fuente principal de configuración; usar `.env.docker`
-		sólo para variables de testing (ej. DSN de Postgres local). `.env.docker`
-		debe ser mínimo y no contener secretos de producción.
+	- Mantener `.env` como fuente principal de configuración; usar `.env.local`
+		para variaciones locales y pruebas rápidas (ej. DSN de Postgres local).
+		`.env.local` debe ser mínimo y no contener secretos de producción.
 	- No usar `load_dotenv` en runtime: `get_settings()` es la única fuente para
 		settings; se permite elegir el archivo con `SETTINGS_ENV_FILE`.
 

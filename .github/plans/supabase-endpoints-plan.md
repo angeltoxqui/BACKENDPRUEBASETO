@@ -1,7 +1,43 @@
-# Plan — Endpoints Backend con Supabase (Auth + Multi‑tenant)
-Resumen breve
--------------
-Este plan ha sido reescrito para encajar con la pila actual: FastAPI + Pydantic v2 + SQLAlchemy 2.x + Supabase (Auth + Postgres). El objetivo es implementar endpoints con multi‑tenancy por schema (schema‑per‑tenant), seguridad centralizada mediante JWKS y un flujo incremental y verificable en FastAPI.
+# [DEPRECATED] - Plan: Endpoints Backend con Supabase
+
+> ⚠️ **ESTE PLAN HA SIDO CONSOLIDADO**  
+> Ver el nuevo plan unificado: **[general-plan.instructions.md](general-plan.instructions.md)**
+
+## Redirección
+
+Este documento histórico ha sido reemplazado por el enfoque unificado que incluye:
+
+- **Tenant Token System** (3 meses cache)
+- **Edge Functions Migration** (eliminación de direct DB access)  
+- **Test Utilities Reusables** 
+- **DNS-based Tenant Routing** optimizado
+
+## Nueva Estructura
+
+### Plan Principal
+📘 **[general-plan.instructions.md](general-plan.instructions.md)** - Plan maestro
+
+### PBIs Activos  
+- **[PBI-001](tasks/PBI-001-tenant-token-system.md)** - Tenant Token System
+- **[PBI-002](tasks/PBI-002-cookie-management-integration.md)** - Cookie Management  
+- **[PBI-003](tasks/PBI-003-migrate-protected-routers.md)** - Migrate Protected Routers
+- **[PBI-004](tasks/PBI-004-migrate-private-routers.md)** - Migrate Private Routers
+- **[PBI-005](tasks/PBI-005-business-operations-edge-function.md)** - Business Operations Edge Function
+- **[PBI-006](tasks/PBI-006-integration-tests-edge-functions.md)** - Integration Tests
+- **[PBI-007](tasks/PBI-007-dns-tenant-routing-enhancement.md)** - DNS Enhancement
+- **[PBI-008](tasks/PBI-008-security-headers-rate-limiting.md)** - Security & Rate Limiting
+
+---
+
+## Información Histórica
+
+Las decisiones técnicas de este documento han sido incorporadas en el nuevo plan:
+
+✅ **Conservado**: Multi-tenant schema-per-tenant, Supabase Auth JWKS, tenant routing  
+🔄 **Evolucionado**: Direct DB access → Edge Functions, tenant resolution → token caching  
+📈 **Mejorado**: Test utilities, code reusability, performance optimization
+
+Para implementación actual, seguir el **[plan maestro unificado](general-plan.instructions.md)**.
 ## 1) Decisiones ya confirmadas
 - Multi‑tenant: **schema‑per‑tenant** (una sola base, muchos schemas identificados `tenant_000001`, ...).
 - `tenant_id`/`schema_name`: formato `tenant_000001` (string). Se validará y whitelistará desde `public.tenants`.

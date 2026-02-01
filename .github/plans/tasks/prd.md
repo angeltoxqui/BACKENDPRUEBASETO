@@ -1,66 +1,112 @@
 ---
-name: SETOI - Tasks PRD
-description: Product Requirements Document para gestión de PBIs y tareas del plan.
-status: draft
+name: SETOI - Tasks PRD (Actualizado)
+description: Product Requirements Document para gestión de PBIs post-consolidación.
+status: active
 created: 2026-01-18
+updated: 2026-02-01
 ---
 
-# PRD — Gestión de PBIs y Tasks
+# PRD — Gestión de PBIs y Tasks (Post-Consolidación)
 
 ## Executive Summary
-Este documento describe el uso de PBIs (Product Backlog Items) para organizar trabajo, priorizar y trazar entregables en el proyecto SETOI. Los PBIs vivirán en `.github/plans/tasks` como markdown y servirán de fuente de verdad antes de crear issues o sprints en una herramienta de tablero.
+Tras la consolidación de planes en febrero 2026, el proyecto SETOI ha evolucionado de 17 PBIs dispersos a 8 PBIs focalizados que reflejan el estado real: integración FastAPI con infraestructura Supabase ya implementada (47 migraciones, 5 Edge Functions, 25+ RPCs).
 
-## Objetivos
-- Trazabilidad: cada PBI tiene ID, prioridad y criterios de aceptación.
-- Reproducibilidad: scripts/decision notes junto al PBI.
-- Visibilidad: PRD y tasks en repo para revisión y auditoría.
+## Estado Actual vs Objetivo Original
+### Antes (Enero 2026)
+- 17 PBIs con overlapping scope
+- Mix de infrastructure + features sin estado claro
+- Planes dispersos: supabase-endpoints-plan, supabase-cli-improvement-plan
 
-## Scope
-- Crear plantillas PBI en `.github/plans/tasks`.
-- Mantener `task.md` como guía de uso.
-- Registrar PRD en `.github/plans/tasks/prd.md`.
+### Después (Febrero 2026)  
+- **8 PBIs focalizados** (55 story points total)
+- **Plan maestro unificado**: [general-plan.instructions.md](../general-plan.instructions.md)
+- **Estado real reconocido**: 5 Edge Functions operativas + Supabase CLI workflow
 
-## Success Metrics
-- 80% de PBIs con DoD completo antes de cerrar.
-- CI de integración verde para PBIs de infra.
+## Objetivos Actualizados
+- **Integración**: FastAPI con Edge Functions existentes (no crear desde cero)
+- **Eliminación**: Direct DB access → Edge Function proxies
+- **Reutilización**: Bruno API collections, test utilities, core modules
+- **Compatibilidad**: Mantener response schemas para frontend
 
-## Process
-- Crear PBI → asignar owner → acordar prioridad → ejecutar → crear PR con referencia `PBI-xxxx`.
+## Scope Actualizado
+- **8 PBIs activos** en `.github/plans/tasks/PBI-00X-*.md`
+- **Archivos obsoletos** movidos a `archive/` con migration map
+- **Infraestructura base**: Supabase CLI + Edge Functions como foundation
+- **Cleanup automation**: Script para migración de archivos obsoletos
 
-## How this repo uses PBIs
+## Success Metrics (Actualizados)
+- ✅ **Consolidación**: De 17 PBIs a 8 PBIs focalizados (completado)
+- 🎯 **Integration**: 100% FastAPI routers usando Edge Functions (objetivo)
+- 🎯 **Tests**: Bruno collections + FastAPI integration tests pasan
+- 🎯 **Performance**: Edge Function proxy overhead < 100ms
+- 🎯 **Maintenance**: Zero direct DB access en FastAPI
 
-- PBIs viven en `.github/plans/tasks/` y deben referenciar el plan/épica que motiva la tarea (por ejemplo: `.github/plans/supabase-endpoints-plan.md` o `.github/plans/general-plan.instructions.md`).
-- Cada PBI que resuelva un bloqueo documentado en `openmemory.md` debe indicar la ruta relativa a la memoria en su sección "Notas".
-- Flujo mínimo para una PBI: `Proposed -> Accepted -> In Progress -> Done`.
+## Process Actualizado
+### Workflow PBI
+1. **Review state**: Validar con `supabase status` + Edge Functions disponibles
+2. **Create PBI**: Usar template actualizado con Epic/Dependencies claras
+3. **Implement**: Integrar con infraestructura existente (no recrear)
+4. **Test**: Bruno collections + integration tests
+5. **Document**: Actualizar openmemory.md + plan maestro
 
-## First PBIs (bootstrapped from plans)
+### Desarrollo con Supabase CLI
+```bash
+# Setup para cualquier PBI
+supabase start                    # 47 migraciones + 5 Edge Functions
+supabase functions serve         # Desarrollo local
 
-- `PBI-0001`: Verificar database y compatibilidad de scripts de inicialización con Postgres local (PG15/PG17). Ver: `.github/plans/tasks/PBI-0001-verificar-database.md`.
-## Current PBIs
+# Validación post-implementación
+curl -X POST 'http://127.0.0.1:54321/functions/v1/tenant_management' \
+  -H 'Authorization: Bearer <SERVICE_ROLE>' \
+  -d '{"action": "list"}'
+```
 
-- `PBI-0001` (COMPLETED): Verificar database y compatibilidad de scripts de inicialización con Postgres local (PG15/PG17). Ver: `.github/plans/tasks/PBI-0001-verificar-database.md`.
-- `PBI-0002` (COMPLETED): Implementar JWKSManager y dependencias de seguridad. See: `.github/plans/tasks/PBI-0002-implement-jwks-security.md`.
-- `PBI-0003` (COMPLETED): Implementar TenantMiddleware y asegurar `search_path`. See: `.github/plans/tasks/PBI-0003-tenant-middleware-searchpath.md`.
-- `PBI-0004` (COMPLETED): Endpoint provisioning `/api/super-admin/stores`. See: `.github/plans/tasks/PBI-0004-provisioning-endpoint.md`.
-- `PBI-0005` (Proposed): QR generation + Employee login (unit test for upload added; endpoint `POST /api/auth/login-qr` pending). See: `.github/plans/tasks/PBI-0005-qr-employee-login.md`.
-- `PBI-0006` (Proposed): Refactor routers and skeleton for Core APIs. See: `.github/plans/tasks/PBI-0006-refactor-routers-core-apis.md`.
-- `PBI-0007` (COMPLETED): Configurar Alembic para migraciones por schema. See: `.github/plans/tasks/PBI-0007-alembic-schema-migrations.md`.
-- `PBI-0008` (Proposed): Corregir la colección de tests y asegurar `uv run manage.py test-all` pasa en local y CI. See: `.github/plans/tasks/PBI-0008-fix-tests-collection.md`.
-- `PBI-0009` (Proposed): Preparar despliegue a producción - Epic. See: `.github/plans/tasks/PBI-0009-prod-readiness-epic.md`.
-- `PBI-0010` (Proposed): Preparar para subir a producción. See: `.github/plans/tasks/PBI-0010-prepare-prod-deploy.md`.
-- `PBI-0011` (Proposed): Verificar DB Supabase y despliegue en Railway (Cloud SQL fallback). See: `.github/plans/tasks/PBI-0011-verify-supabase-cloudsql-structure.md`.
-- `PBI-0012` (Proposed): Crear instructivo de acceso a endpoints para el frontend. See: `.github/plans/tasks/PBI-0012-docs-frontend-endpoints.md`.
-- `PBI-0013` (Proposed): Verificar DB y APIs con Supabase CLI. See: `.github/plans/tasks/PBI-0013-verify-with-supabase-cli.md`.
-- `PBI-0014` (Proposed): Verificar con gcloud CLI y organizar DB para producción. See: `.github/plans/tasks/PBI-0014-verify-gcloud-cli-and-organize.md`.
+## PBIs Actuales (Estado Real)
 
-### PBI urgente: tests
+### Fase 1: FastAPI Integration (13 story points)
+- **PBI-001** ✅ FastAPI Edge Functions Client Integration (High, 8sp)
+- **PBI-002** ✅ Eliminate FastAPI Auth Endpoints (High, 5sp)
 
-- `PBI-0008` (Proposed): Corregir la colección de tests y asegurar `uv run manage.py test-all` pasa en local y CI. Incluye: evitar instanciación de `Settings` en import time, fixtures de test para envs, y documentación de `.env.test` si procede.
-	- Ruta propuesta: `.github/plans/tasks/PBI-0008-fix-tests-collection.md` (crear cuando se acepte).
- - `PBI-0008` (Proposed): Corregir la colección de tests y asegurar `uv run manage.py test-all` pasa en local y CI. Incluye: evitar instanciación de `Settings` en import time, fixtures de test para envs, y documentación de `.env.test` si procede.
-	- **Nota (2026-01-18):** Se aplicó una corrección puntual para permitir tests unitarios de QR (mocking del cliente Supabase). Queda pendiente la revisión global de la carga de `Settings` en tiempo de import para evitar ValidationError durante la colección de pytest.
-	- Ruta propuesta: `.github/plans/tasks/PBI-0008-fix-tests-collection.md` (crear cuando se acepte).
+### Fase 2: Router Migration (29 story points)  
+- **PBI-003** 🔄 Public Schema → Edge Functions (High, 13sp)
+- **PBI-004** 🔄 Tenant Operations → Edge Functions (High, 8sp) 
+- **PBI-005** 🔄 Tenant-Specific Edge Functions (Medium, 8sp)
 
-## Acceptance for the PRD
+### Fase 3: Testing & Polish (13 story points)
+- **PBI-006** ⏳ Integration Tests (Medium, 5sp)
+- **PBI-007** ⏳ DNS Enhancement (Low, 5sp)
+- **PBI-008** ⏳ Security & Rate Limiting (Low, 3sp)
 
-- Mantener este archivo actualizado. Cada cambio relevante en la gestión de PBIs debe reflejarse aquí y en `openmemory.md`.
+**Total**: 55 story points (~4-6 semanas con infraestructura existente)
+
+## Archivos Obsoletos Identificados
+### Para Elimination (Safe to Delete)
+- `PBI-0001` a `PBI-0017` → Ya movidos a `archive/` 
+- `task.md` → Reemplazado por versión actualizada
+- `prd.md` → Reemplazado por versión actualizada
+
+### Infraestructura Obsoleta (Cleanup automático)
+Ver: [cleanup_obsolete_pbis.sh](../../scripts/cleanup_obsolete_pbis.sh)
+```bash
+# Ejecutar cleanup
+bash scripts/cleanup_obsolete_pbis.sh
+
+# Resultado esperado:
+# - 17 archivos PBI-0XXX movidos a archive/
+# - MIGRATION_MAP.md creado para trazabilidad
+# - PBIs activos: PBI-001 a PBI-008
+```
+
+## Referencias Actualizadas
+- **Plan maestro**: [general-plan.instructions.md](../general-plan.instructions.md)
+- **Navegación**: [README.md](../README.md)
+- **Task guide**: [task.md](task.md) (versión actualizada)
+- **Migration map**: [archive/MIGRATION_MAP.md](archive/MIGRATION_MAP.md)
+- **Estado real**: supabase-cli-improvement-plan.md (info histórica preservada)
+
+## Acceptance for the PRD (Actualizado)
+- ✅ **Consolidación completada**: 17 PBIs → 8 PBIs focalizados
+- ✅ **Plan unificado**: Todas las referencias apuntan a general-plan.instructions.md
+- ✅ **Cleanup automatizado**: Script disponible para archivos obsoletos
+- ✅ **Estado real documentado**: Supabase infrastructure + Edge Functions reconocidas
+- 🎯 **Próximo milestone**: PBI-001 (FastAPI Edge Functions Client Integration)

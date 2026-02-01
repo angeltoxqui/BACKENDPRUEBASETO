@@ -1,7 +1,42 @@
-# Plan: Integración y flujo local con Supabase CLI
+# [DEPRECATED] - Plan: Integración con Supabase CLI
 
-## Objetivo
-Proveer un plan actualizado y operativo para: trabajar localmente con la `supabase` CLI, aplicar migraciones incrementales (RLS por tenant), exponer APIs tenant‑seguras vía Edge Functions/RPC y adaptar el backend y tests al nuevo contrato centrado en email-based user management para una mejor UX web.
+> ⚠️ **ESTE PLAN HA SIDO CONSOLIDADO**  
+> Ver el nuevo plan unificado: **[general-plan.instructions.md](general-plan.instructions.md)**
+
+## Redirección
+
+Este documento contiene información histórica valiosa sobre Supabase CLI y migraciones que ha sido integrada en el nuevo enfoque:
+
+### Funcionalidad Migrada
+- **Edge Functions**: Ahora parte de PBI-005, PBI-006
+- **Email-based management**: Integrado en tenant token system
+- **Migraciones**: Metodología preservada, aplicación vía Edge Functions
+- **CLI workflows**: Mantenidos para desarrollo local
+
+### Nuevo Enfoque
+El trabajo de Supabase CLI continúa, pero ahora forma parte de un plan integral que incluye:
+
+1. **[PBI-001](tasks/PBI-001-tenant-token-system.md)** - Sistema de tokens que mejora la experiencia email-based
+2. **[PBI-005](tasks/PBI-005-business-operations-edge-function.md)** - Edge Functions que implementan la lógica de provisioning
+3. **[PBI-006](tasks/PBI-006-integration-tests-edge-functions.md)** - Tests que validan el flujo completo CLI → Edge Functions → FastAPI
+
+### Para Trabajo Actual
+- **Setup local**: Continuar usando `supabase start` y comandos CLI existentes
+- **Migraciones**: Aplicar via `supabase db push` como se documenta aquí  
+- **Edge Functions**: Deploy via `supabase functions deploy` 
+- **Tests**: Usar Bruno collections actualizadas
+
+---
+
+## Información Histórica Preservada
+
+Las mejores prácticas y workflows de este documento siguen siendo válidos para:
+- Desarrollo local con Supabase CLI
+- Gestión de migraciones incrementales  
+- Email-based user management (ahora con token caching)
+- Edge Functions como fachada HTTP
+
+**Para implementación actual**: Ver **[plan maestro unificado](general-plan.instructions.md)**
 
 ## Cambio de decisión clave (2026-01-30)
 Se adopta oficialmente el uso de *email* como identificador primario para los flujos de creación e invitación de usuarios (superadmins, owners, tenant users). Esto simplifica enormemente la experiencia web del cliente y evita exponer UUIDs en formularios o URLs.
