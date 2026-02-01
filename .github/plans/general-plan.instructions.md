@@ -18,9 +18,10 @@ Unificar el backend FastAPI con Supabase eliminando direct DB access, implementa
 - **Security**: JWKS validation, tenant middleware, search_path management
 
 ### 🔄 EN PROGRESO
-- **FastAPI Integration**: Backend aún usa direct DB queries
-- **Edge Function Proxies**: FastAPI routers no integrados con Edge Functions
-- **Frontend Auth Migration**: Aún usa endpoints auth propios vs Supabase Auth directo
+- **FastAPI Integration**: ✅ EdgeFunctionClient implementado y public routers migrados
+- **Public Layer Migration**: ✅ Superadmin, tenant_users usando Edge Functions
+- **Edge Function Proxies**: ✅ Routers public/* proxy a Edge Functions
+- **Frontend Auth Migration**: ⏳ Auth endpoints marcados como deprecated (PBI-002)
 
 ### 📋 PRINCIPIOS TÉCNICOS
 - **Zero Direct DB**: Toda lógica vía Edge Functions

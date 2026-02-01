@@ -1,16 +1,16 @@
 """
 Autenticación con Supabase Auth usando cookies HttpOnly seguras.
 
-Este módulo maneja:
-- Login/logout con Supabase Auth
-- Gestión de tokens en cookies HttpOnly
-- Refresh automático de tokens
-- Registro de usuarios nuevos
+⚠️ DEPRECATED: Este router será eliminado en favor de Supabase Auth directo.
+Los frontends deben migrar a usar Supabase client libraries directamente.
 
-Seguridad:
-- Tokens almacenados en cookies HttpOnly (no localStorage)
-- Refresh tokens con rotación y revocación
-- Validación JWT usando JWKSManager existente
+Estado actual:
+- Login/logout: MIGRAR → usar Supabase Auth SDK
+- Refresh tokens: MIGRAR → manejar via Supabase client
+- Registro: MIGRAR → usar Supabase Auth directo
+
+Este módulo se mantiene temporalmente para compatibilidad backward.
+Ver PBI-002 para plan de migración completo.
 """
 
 from typing import Annotated
