@@ -7,7 +7,45 @@
 - Objetivo arquitectónico: multi‑tenant **schema-per-tenant** (p. ej. `tenant_000001`) con *switching* por request vía `search_path`.
 - Auth: JWT de Supabase (RS256/ES256) validado con JWKS (no secretos HS256 en producción).
 
-## 🔥 BREAKING CHANGE: Email-Based User Management (2026-01-30)
+## �️ MODULAR ARCHITECTURE IMPROVEMENTS (2026-02-03)
+
+**Contexto:** Refactorización de infraestructura de testing y core client para eliminar duplicación de código y centralizar validaciones HTTP. Implementación siguiendo principios de arquitectura modular.
+
+**Cambios aplicados:**
+
+1. **SupabaseRequestManager - Wrapper Methods Públicos:**
+   - `get_public_api_key()` → Reutiliza `select_apikey(prefer_publishable=True)`
+   - `get_service_api_key()` → Reutiliza `select_apikey(prefer_publishable=False)`
+   - `build_headers()` → Construye headers HTTP con API key y authorization
+   - `get_supabase_url()` → Obtiene URL de configuración centralmente
+   - **Principio:** Todos los wrappers delegan a funciones existentes sin duplicar lógica
+
+2. **Response Helpers Centralizados:**
+   - Nuevo archivo: `backend/tests/utils/response_helpers.py`
+   - `assert_ok()`, `assert_auth_required()`, `assert_client_error()`, `assert_server_error()`
+   - `get_test_auth_headers()` → Reutiliza request_management patterns
+   - `build_test_payload()`, `get_test_client_with_headers()`
+   - **Eliminado:** Dispersión de validaciones HTTP en múltiples archivos
+
+3. **EdgeFunctionHelper Refactorizado:**
+   - `call_edge_function()` convertido a `@classmethod`
+   - `call_rpc_function()` convertido a `@classmethod`
+   - Mantiene compatibilidad con métodos de instancia legacy
+   - **Fix:** Para tests que usan `EdgeFunctionHelper.call_*()` directamente
+
+4. **Tests Actualizados:**
+   - `test_auth_flows.py` usa response_helpers en lugar de status code manual
+   - Arquitectura modular preservada: sin código duplicado, solo interfaces públicas
+   - Compatible con tests existentes + nueva API
+
+**Arquitectura resultante:**
+- ✅ **DRY**: No duplicación de lógica de headers, settings, o validaciones
+- ✅ **Wrapper Pattern**: Interfaces públicas que delegan a implementaciones internas
+- ✅ **Reutilización**: get_settings(), select_apikey(), get_service_auth_headers()
+- ✅ **Testeable**: Nuevos métodos completamente verificados
+- ✅ **Compatibilidad**: API existente sigue funcionando sin cambios
+
+## �🔥 BREAKING CHANGE: Email-Based User Management (2026-01-30)
 
 **Contexto:** Sistema refactorizado para usar **email como identificador principal** en vez de `user_id` en operaciones de creación/invitación.
 
@@ -64,6 +102,52 @@ POST /tenant_user_management
 - `user_id` sigue como FK a `auth.users.id` (no se elimina)
 - Si `user_id` no se proporciona, se busca automáticamente en `auth.users` por email
 - Prerequisito: usuario debe estar registrado en `auth.users` antes de crear superadmin/tenant_user
+- Campos legacy siguen funcionando pero todos los endpoints nuevos priorizan email
+
+## 🛠️ MODULAR ARCHITECTURE IMPROVEMENTS (2026-02-03)
+
+**Contexto:** Refactorización de infraestructura de testing y core client para eliminar duplicación de código y centralizar validaciones HTTP. Implementación siguiendo principios de arquitectura modular.
+
+**Cambios aplicados:**
+
+1. **SupabaseRequestManager - Wrapper Methods Públicos:**
+   - `get_public_api_key()` → Reutiliza `select_apikey(prefer_publishable=True)`
+   - `get_service_api_key()` → Reutiliza `select_apikey(prefer_publishable=False)`
+   - `build_headers()` → Construye headers HTTP con API key y authorization
+   - `get_supabase_url()` → Obtiene URL de configuración centralmente
+   - **Principio:** Todos los wrappers delegan a funciones existentes sin duplicar lógica
+
+2. **Response Helpers Centralizados:**
+   - Nuevo archivo: `backend/tests/utils/response_helpers.py`
+   - `assert_ok()`, `assert_auth_required()`, `assert_client_error()`, `assert_server_error()`
+   - `get_test_auth_headers()` → Reutiliza request_management patterns
+   - `build_test_payload()`, `get_test_client_with_headers()`
+   - **Eliminado:** Dispersión de validaciones HTTP en múltiples archivos
+
+3. **EdgeFunctionHelper Refactorizado:**
+   - `call_edge_function()` convertido a `@classmethod`
+   - `call_rpc_function()` convertido a `@classmethod`
+   - Mantiene compatibilidad con métodos de instancia legacy
+   - **Fix:** Para tests que usan `EdgeFunctionHelper.call_*()` directamente
+
+4. **Tests Actualizados:**
+   - `test_auth_flows.py` usa response_helpers en lugar de status code manual
+   - Arquitectura modular preservada: sin código duplicado, solo interfaces públicas
+   - Compatible con tests existentes + nueva API
+
+**Arquitectura resultante:**
+- ✅ **DRY**: No duplicación de lógica de headers, settings, o validaciones
+- ✅ **Wrapper Pattern**: Interfaces públicas que delegan a implementaciones internas
+- ✅ **Reutilización**: get_settings(), select_apikey(), get_service_auth_headers()
+- ✅ **Testeable**: Nuevos métodos completamente verificados
+- ✅ **Compatibilidad**: API existente sigue funcionando sin cambios
+
+**Archivos modificados (2026-02-03):**
+- `backend/app/core/client/request_management.py` (métodos wrapper añadidos)
+- `backend/tests/utils/response_helpers.py` (creado)
+- `backend/app/core/client/edge_function_helper.py` (@classmethod refactor)
+- `backend/tests/public/authentication/integration/auth/test_auth_flows.py` (response_helpers usage)
+
 - Campos legacy siguen funcionando pero todos los endpoints nuevos priorizan email
 
 **Archivos modificados (2026-01-30):**

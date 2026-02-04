@@ -61,6 +61,65 @@ class SupabaseRequestManager:
 
         raise RuntimeError("No Supabase API key available (anon/publishable/service).")
 
+    # Public wrapper to select an API key (preferred over calling the private method)
+    def select_apikey(self, prefer_publishable: bool = True) -> str:
+        """
+        Selecciona la API key adecuada según el contexto.
+        Parameters:
+            - prefer_publishable (bool): si es True, prefiere la clave publicable/anon.
+        Returns:
+            - str: la clave API seleccionada.
+        """
+        return self._select_apikey(prefer_publishable=prefer_publishable)
+
+    # Test compatibility wrappers - reuse existing logic
+    def get_public_api_key(self) -> str:
+        """
+        Obtiene la clave API pública/anon. Reutiliza select_apikey().
+        Returns:
+            - str: la clave API pública.
+        """
+        return self.select_apikey(prefer_publishable=True)
+
+    def get_service_api_key(self) -> str:
+        """
+        Obtiene la clave API de servicio. Reutiliza select_apikey().
+        Returns:
+            - str: la clave API de servicio.
+        """
+        return self.select_apikey(prefer_publishable=False)
+
+    def build_headers(
+        self,
+        api_key: str,
+        authorization: str = None,
+        additional_headers: Dict[str, str] = None,
+    ) -> Dict[str, str]:
+        """
+        Construye headers HTTP con API key y headers adicionales.
+        Compatible con tests existentes.
+        Parameters:
+            - api_key (str): la API key a usar
+            - authorization (str, optional): header Authorization
+            - additional_headers (Dict[str, str], optional): headers adicionales
+        Returns:
+            - Dict[str, str]: headers HTTP construidos
+        """
+        headers = {"Content-Type": "application/json", "apikey": api_key}
+        if authorization:
+            headers["Authorization"] = authorization
+        if additional_headers:
+            headers.update(additional_headers)
+        return headers
+
+    def get_supabase_url(self) -> str:
+        """
+        Obtiene la URL de Supabase configurada. Reutiliza get_settings().
+        Returns:
+            - str: URL de Supabase
+        """
+        return self.settings.SUPABASE_URL
+
     def _build_headers(self, prefer_publishable: bool = True) -> Dict[str, str]:
         """
         Construye los headers HTTP necesarios para llamadas a Supabase.
@@ -128,6 +187,19 @@ def get_supabase_headers(prefer_publishable: bool = True) -> Dict[str, str]:
     """
     request_mngr = SupabaseRequestManager()
     return request_mngr._build_headers(prefer_publishable=prefer_publishable)
+
+
+def get_service_auth_headers(content_type: str = "application/json") -> Dict[str, str]:
+    """
+    Obtiene headers de autorización usando la Service Role Key de Supabase.
+    Parameters:
+        - content_type (str): valor para el header Content-Type.
+    Returns:
+        - Dict[str, str]: diccionario de headers HTTP.
+    """
+    request_mngr = SupabaseRequestManager()
+    key = request_mngr.select_apikey(prefer_publishable=False)
+    return {"Authorization": f"Bearer {key}", "Content-Type": content_type}
 
 
 __all__ = ["SupabaseRequestManager", "get_supabase_headers"]

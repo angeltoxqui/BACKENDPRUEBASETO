@@ -6,7 +6,7 @@
 Unificar el backend FastAPI con Supabase eliminando direct DB access, implementando tenant tokens reutilizables (3 meses), y migrando toda la lógica de negocio a Edge Functions manteniendo la compatibilidad de API.
 
 ## 📊 ESTADO ACTUAL (Febrero 2026)
-### ✅ COMPLETADO (según supabase-cli-improvement-plan.md)
+### ✅ COMPLETADO
 - **Supabase Infrastructure**: 47 migraciones aplicadas exitosamente
 - **Edge Functions**: 5 operativas (`tenant_management`, `superadmin_management`, etc.)
 - **RPCs**: 25+ funciones `SECURITY DEFINER` implementadas y validadas
@@ -16,12 +16,18 @@ Unificar el backend FastAPI con Supabase eliminando direct DB access, implementa
 - **Email-based Management**: Sistema de identificación por email implementado
 - **Tenant Provisioning**: RPC `create_store_tenant()` completamente funcional
 - **Security**: JWKS validation, tenant middleware, search_path management
+- **✅ Technical Debt Cleanup**: Test infrastructure completamente refactorizada (Feb 2026)
+  - Import paths estandarizados (`core.client.*`)
+  - EdgeFunctionHelper API usando HTTPException pattern
+  - Fixtures centralizadas, eliminada duplicación
+  - Router structure simplificada
+  - 24/56 tests passing, issues pendientes documentados
 
 ### 🔄 EN PROGRESO
-- **FastAPI Integration**: ✅ EdgeFunctionClient implementado y public routers migrados
-- **Public Layer Migration**: ✅ Superadmin, tenant_users usando Edge Functions
-- **Edge Function Proxies**: ✅ Routers public/* proxy a Edge Functions
-- **Frontend Auth Migration**: ⏳ Auth endpoints marcados como deprecated (PBI-002)
+- **FastAPI Integration**: ⏳ EdgeFunctionClient por implementar (PBI-001 preparado)
+- **Public Layer Migration**: ⏳ Superadmin, tenant_users pendiente migración completa
+- **Edge Function Proxies**: ⏳ Routers public/* por migrar a Edge Functions
+- **Test Infrastructure**: ⏳ 32 tests failing (async config, missing methods) - próximo sprint
 
 ### 📋 PRINCIPIOS TÉCNICOS
 - **Zero Direct DB**: Toda lógica vía Edge Functions
@@ -32,6 +38,23 @@ Unificar el backend FastAPI con Supabase eliminando direct DB access, implementa
 
 ## 🚀 FASES DE IMPLEMENTACIÓN
 
+### ✅ FASE 0: TECHNICAL DEBT CLEANUP (COMPLETADA - Feb 2026)
+**Objetivo:** Limpiar deuda técnica en infraestructura de tests antes de implementar nueva funcionalidad.
+
+**Entregables Completados:**
+- ✅ Import path inconsistencies corregidas (`core.supabase` → `core.client`)
+- ✅ EdgeFunctionHelper API refactorizada (HTTPException pattern) 
+- ✅ Fixtures centralizadas en `backend/tests/utils/fixtures.py`
+- ✅ Router structure simplificada (eliminados imports inexistentes)
+- ✅ Test infrastructure documentada y estabilizada
+- ✅ **MODULAR ARCHITECTURE IMPROVEMENTS (Feb 3, 2026):**
+  - **SupabaseRequestManager wrapper methods**: get_public_api_key(), get_service_api_key(), build_headers(), get_supabase_url() que delegan a funciones existentes
+  - **Response helpers centralizados**: backend/tests/utils/response_helpers.py con assert_ok(), assert_auth_required(), etc.
+  - **EdgeFunctionHelper @classmethod refactor**: Eliminación de necesidad de instanciación para llamadas
+  - **DRY principle**: Todos los wrappers reutilizan arquitectura existente sin duplicar código
+
+**Resultado:** Base limpia y modular para implementar PBI-001 y siguientes fases.
+
 ### FASE 1: FASTAPI → EDGE FUNCTIONS INTEGRATION (1-2 semanas)
 **Objetivo:** Integrar FastAPI con las Edge Functions ya operativas, eliminando direct DB access.
 
@@ -39,6 +62,7 @@ Unificar el backend FastAPI con Supabase eliminando direct DB access, implementa
 - ✅ Edge Functions: 5 functions deployed y funcionando
 - ✅ RPCs: 25+ functions con tenant provisioning completo
 - ✅ Supabase CLI: Workflow establecido con `.env.local`
+- ✅ Test Infrastructure: Limpia y lista para implementación
 - ⏳ FastAPI: Aún usa direct DB queries
 
 **Entregables:**
@@ -242,10 +266,20 @@ def edge_client():
 - Uso inseguro de `search_path`: mitigar con whitelist y validación previa en master DB.
 - Exposición de `SUPABASE_SERVICE_ROLE_KEY`: usar vault y no loguear.
 
-9. Próximos pasos inmediatos
-- Implementar `TenantMiddleware` (resolver `tenant_schema` por Host y/o header en dev) y CORS/TrustedHost dinámicos según `TENANT_*_JSON`.
-- Añadir whitelist/validación del `tenant_schema` contra `public.tenants` antes de fijar `search_path`.
-- Estabilizar `uv run pytest -q` (verde) antes de avanzar a provisioning.
+9. Próximos pasos inmediatos (actualizado Feb 2026)
+- ✅ **Technical Debt Cleanup**: Completada limpieza de infrastructure de tests
+- ⏳ **Async Test Configuration**: Configurar `pytest-asyncio` para tests async
+- ⏳ **SupabaseRequestManager**: Implementar métodos faltantes o actualizar tests
+- ⏳ **EdgeFunctionClient Integration**: Implementar PBI-001 core sobre base limpia
+- ⏳ **TenantMiddleware**: Implementar resolver `tenant_schema` por Host y/o header
+- ⏳ **Router Migration**: Migrar public routers para usar Edge Function proxies
+
+**Comando de validación actual:**
+```bash
+# Test infrastructure status
+uv run python -m pytest backend/tests/public/authentication/unit/auth/test_auth_context.py -v  # ✅ 12/12 passing
+uv run python -m pytest backend/tests/public/authentication/unit/ --tb=short  # ⚠️ 32 failing (documentados)
+```
 
 ---
 

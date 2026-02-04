@@ -55,3 +55,16 @@ supabase/*.
 sql/migrations/_legacy_migrations
 api_test/Supabase local test/environments
 supabase/functions/_deprecated/
+supabase_copy/
+
+# Supabase
+.branches
+.temp
+
+# dotenvx
+.env.keys
+.env.local
+.env.*.local
+supabase/migrations/*
+
+*_deprecated/
