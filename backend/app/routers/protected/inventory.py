@@ -3,7 +3,13 @@
 Incluye endpoints de insumos y productos bajo `/api/v1/inventory`.
 """
 
-from backend.app.database import get_db
+# DEPRECADO: LÓGICA TRASLADADA AL EDGE FUNCTION business-operations EN supabase/functions/business-operations/
+# Este router será eliminado en versión futura. Usar /api/business/ingredients en su lugar.
+# Migración: inventory operations → business-operations Edge Function
+# Fecha deprecación: Febrero 2026
+# Fecha eliminación planned: Abril 2026
+
+from deprecated.database import get_db
 from backend.app.models.inventory import Insumo, Producto, Receta, RecetaInsumo
 from backend.app.schemas.inventory import (
     InsumoCreate,

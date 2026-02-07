@@ -15,6 +15,12 @@ export * from "./types_tenant_user_management.ts";
 // Import and re-export all schema management types
 export * from "./types_schema_management.ts";
 
+// Import and re-export all auth operations types
+export * from "./types_auth_operations.ts";
+
+// Import and re-export all billing operations types
+export * from "./types_billing_operations.ts";
+
 /**
  * Helper para crear respuestas JSON
  */

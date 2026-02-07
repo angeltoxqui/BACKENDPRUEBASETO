@@ -1,30 +1,27 @@
-"""Database configuration con soporte multi-tenant.
+"""🚨 DEPRECATED: SQLAlchemy database.py violates schema per tenant architecture
 
-Notas principales:
-- `MASTER_DATABASE_URL` (opcional): BD principal que contiene metadata global
-    (p.ej. `public.tenants`, `public.superadmins`). Esta conexión se carga
-    perezosamente porque en entornos de test puede no estar configurada.
-- `DATABASE_URL`: en algunos despliegues apunta a Supabase/Postgres, pero
-    NO es obligatorio usar acceso SQL directo. En arquitecturas seguras y
-    gestionadas se recomienda interactuar con Supabase a través de sus
-    APIs (PostgREST / RPC / Storage / Auth) en lugar de exponer una
-    conexión de base de datos directa desde el backend.
+RAZÓN DEPRECACIÓN:
+Este archivo define infraestructura SQLAlchemy que va CONTRA la arquitectura establecida:
+- get_db(), SessionLocal, engines: Todo debe usar Edge Functions + RPCs
+- Conexiones directas a DB: Viola principio de Supabase como única fuente
+- search_path manual: Los tenant schemas se manejan automáticamente via RPC
+- Middleware tenant: Debe usar headers X-Tenant-ID, no search_path SQL
 
-Motivación y buenas prácticas (resumen):
-- Prefiere llamadas a la API de Supabase cuando sea posible:
-    - Use `/rest/v1/...` para CRUD (PostgREST), y `/rpc/<fn>` para lógica
-        compleja ejecutada en el servidor (RPC).
-    - Para operaciones sobre esquemas específicos use los headers
-        `Accept-Profile` (lectura) y `Content-Profile` (escritura).
-    - Use la `service_role` key para operaciones administrativas desde el
-        backend (crear owners, invocar RPC privilegiadas), nunca en el cliente.
-- Beneficios: menor superficie de ataque, RLS consistente, uso de
-    funciones RPC para lógica compleja y control de egress/quotas.
+ARQUITECTURA CORRECTA:
+✅ DB Access: Solo via Edge Functions (no conexiones directas)
+✅ Tenant isolation: Automático via RPC en tenant schemas
+✅ Auth: Supabase Auth + JWKS (ya implementado en core/security/)
+✅ Client: backend/app/core/client/edge_function_helper.py
+✅ Middleware: backend/app/core/middleware/tenant.py (headers, no SQL)
 
-Arquitectura:
-- Master DB: metadata global (si está configurada).
-- Supabase (opcional): puede ser usado vía API o conexión directa,
-    según requisitos operativos.
+FECHA DEPRECACIÓN: 6 febrero 2026
+FECHA ELIMINACIÓN: Abril 2026
+MIGRADO A: Edge Functions + RPC calls via EdgeFunctionHelper
+
+NOTA: En el roadmap, TODO DB access debe ir via Edge Functions.
+Ningun router debe usar Depends(get_db) - usar EdgeFunctionHelper.
+
+=== CONTENIDO LEGACY (NO USAR) ===
 """
 
 from collections.abc import Generator

@@ -1,6 +1,12 @@
+# DEPRECADO: FUNCIONALIDAD INTEGRADA EN orders workflow EN supabase/functions/business-operations/
+# Este router será eliminado en versión futura. Usar /api/business/orders para kitchen operations.
+# Migración: kitchen operations → business-operations Edge Function (orders module)
+# Fecha deprecación: Febrero 2026
+# Fecha eliminación planned: Abril 2026
+
 from datetime import datetime
 
-from backend.app.database import get_db
+from deprecated.database import get_db
 from backend.app.models.tables import Orden
 from fastapi import APIRouter
 from fastapi import Depends

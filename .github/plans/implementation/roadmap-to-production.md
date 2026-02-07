@@ -1,9 +1,9 @@
 # 🚀 ROADMAP TO PRODUCTION: Auth-First Architecture + Database Unification
 
-**Project**: SETOI Backend - Supabase Auth + Edge Functions + Schema Unification  
-**Goal**: Production-ready auth-first architecture with unified database schema  
-**Timeline**: 6 phases, 17 PBIs, ~15 días de desarrollo senior  
-**Target**: Scalable, secure, maintainable system ready for enterprise use  
+**Project**: SETOI Backend - Supabase Auth + Edge Functions + Schema Unification + Billing Integration  
+**Goal**: Production-ready auth-first architecture with unified database schema and electronic billing  
+**Timeline**: 7 phases, 20 PBIs, ~18 días de desarrollo senior  
+**Target**: Scalable, secure, maintainable system ready for enterprise use with integrated billing  
 
 ---
 
@@ -33,33 +33,34 @@
 
 | Phase | Duration | PBIs | Focus | Dependencies |
 |-------|----------|------|--------|--------------|
-| **Phase 1** | 3 días | PBI-001 to PBI-003 | Database Unification | Schema analysis |
+| **Phase 1** | 3 días | PBI-001 to PBI-003 | Database Unification + Billing Schema | Schema analysis |
 | **Phase 2** | 3 días | PBI-004 to PBI-006 | Auth Integration | Phase 1 complete |
 | **Phase 3** | 2 días | PBI-007 to PBI-008 | Gateway Refactor | Phase 2 complete |
 | **Phase 4** | 3 días | PBI-009 to PBI-011 | Business Migration | Phase 3 complete |
-| **Phase 5** | 2 días | PBI-012 to PBI-014 | Testing Integration | Phase 4 complete |
-| **Phase 6** | 2 días | PBI-015 to PBI-017 | Production Deployment | All phases complete |
+| **Phase 5** | 2 días | PBI-012 to PBI-014 | Billing Integration | Phase 4 complete |
+| **Phase 6** | 2 días | PBI-015 to PBI-017 | Testing Integration | Phase 5 complete |
+| **Phase 7** | 3 días | PBI-018 to PBI-020 | Production Deployment | All phases complete |
 
-**Total Duration**: 15 días de desarrollo + 2 días buffer = 17 días to production
+**Total Duration**: 18 días de desarrollo + 2 días buffer = 20 días to production
 
 ---
 
 ## 🎯 **PHASE BREAKDOWN**
 
-### **PHASE 1: DATABASE UNIFICATION (3 días)**
-**Goal**: Resolver inconsistencias de schema y crear estructura unificada
+### **PHASE 1: DATABASE UNIFICATION + BILLING SCHEMA (3 días)**
+**Goal**: Resolver inconsistencias de schema y crear estructura unificada con soporte para facturación
 
 | PBI | Título | Effort | Description |
 |-----|--------|--------|-------------|
-| PBI-001 | Schema Template Unification | 1 día | Crear template unificado que combine Supabase auth + business tables |
-| PBI-002 | RLS Auto-Application | 1 día | Implementar aplicación automática de RLS policies en provisioning |
-| PBI-003 | Data Migration Strategy | 1 día | Migrar datos existentes al schema unificado + validation |
+| PBI-001 | Schema Template Unification + Billing | 1 día | Template unificado: auth + business + billing tables (billing_resolutions, invoices) |
+| PBI-002 | RLS Auto-Application + Billing | 1 día | RLS automático para todas las tablas incluendo billing con tenant isolation |
+| PBI-003 | Data Migration Strategy | 1 día | Migrar datos existentes al schema unificado + setup inicial billing |
 
 **Key Deliverables**:
-- ✅ `unified_tenant_template_v2.sql` con auth + business tables
-- ✅ RLS policies aplicadas automáticamente
-- ✅ Datos existentes migrados sin pérdida
-- ✅ Tests de integridad de schema funcionando
+- ✅ `unified_tenant_template_v3.sql` con auth + business + billing tables
+- ✅ RLS policies para billing tables con tenant isolation completo
+- ✅ Datos existentes migrados + estructura billing lista
+- ✅ Tests de integridad de schema funcionando con billing
 
 ### **PHASE 2: AUTH INTEGRATION (3 días)**
 **Goal**: Integrar Supabase Auth como single source of truth
@@ -105,35 +106,50 @@
 - ✅ SQLAlchemy models sincronizados
 - ✅ Business logic end-to-end funcionando
 
-### **PHASE 5: TESTING INTEGRATION (2 días)**
-**Goal**: Test coverage completo para todo el sistema
+### **PHASE 5: BILLING INTEGRATION (2 días)**
+**Goal**: Integrar facturación electrónica completa al sistema unificado
 
 | PBI | Título | Effort | Description |
 |-----|--------|--------|-------------|
-| PBI-012 | Unit Testing Suite | 0.5 días | Tests unitarios para auth, schema, business logic |
-| PBI-013 | Integration Testing | 1 día | Tests integración FastAPI ↔ Edge Functions ↔ DB |
-| PBI-014 | Bruno Collections Update | 0.5 días | Actualizar Bruno para new auth flow + business functions |
+| PBI-012 | Billing Schema Integration | 0.5 días | Integrar billing_resolutions e invoices al unified template |
+| PBI-013 | Factus Edge Function Development | 1 día | Migrar servicio Factus a Edge Functions con auth context |
+| PBI-014 | Billing Router Integration | 0.5 días | Integrar billing routers al sistema gateway + deprecate legacy |
 
 **Key Deliverables**:
-- ✅ 90%+ test coverage en componentes críticos
-- ✅ Integration tests end-to-end funcionando
-- ✅ Bruno collections actualizadas y funcionales
-- ✅ Performance tests baseline establecido
+- ✅ Billing tables integradas al schema unificado con RLS
+- ✅ Factus service como Edge Function con auth awareness
+- ✅ Billing routers funcionando a través del gateway
+- ✅ Legacy routers marcados como deprecados
 
-### **PHASE 6: PRODUCTION DEPLOYMENT (2 días)**
-**Goal**: Sistema production-ready con monitoring y scaling
+### **PHASE 6: TESTING INTEGRATION (2 días)**
+**Goal**: Test coverage completo para todo el sistema incluindo billing
 
 | PBI | Título | Effort | Description |
 |-----|--------|--------|-------------|
-| PBI-015 | Performance Optimization | 0.5 días | Optimización auth flow + DB queries + caching |
-| PBI-016 | Security Hardening | 1 día | Security audit + penetration testing + compliance |
-| PBI-017 | Production Deployment | 0.5 días | CI/CD + monitoring + documentation + go-live |
+| PBI-015 | Unit Testing Suite + Billing | 0.5 días | Tests unitarios para auth, schema, business logic y billing |
+| PBI-016 | Integration Testing + Billing | 1 día | Tests integración FastAPI ↔ Edge Functions ↔ DB ↔ Factus |
+| PBI-017 | Bruno Collections Update + Billing | 0.5 días | Actualizar Bruno para new auth flow + business functions + billing |
 
 **Key Deliverables**:
-- ✅ Performance optimizada (<50ms auth overhead)
-- ✅ Security hardened (penetration test passed)
-- ✅ Production deployment automatizado
-- ✅ Monitoring y alertas operacionales
+- ✅ 90%+ test coverage en componentes críticos incluindo billing
+- ✅ Integration tests end-to-end funcionando con Factus
+- ✅ Bruno collections actualizadas con billing endpoints
+- ✅ Performance tests baseline establecido para billing
+
+### **PHASE 7: PRODUCTION DEPLOYMENT (3 días)**
+**Goal**: Sistema production-ready con monitoring, scaling y billing operativo
+
+| PBI | Título | Effort | Description |
+|-----|--------|--------|-------------|
+| PBI-018 | Performance Optimization + Billing | 1 día | Optimización auth flow + DB queries + caching + billing performance |
+| PBI-019 | Security Hardening + Billing | 1 día | Security audit + penetration testing + billing compliance |
+| PBI-020 | Production Deployment + Billing | 1 día | CI/CD + monitoring + billing setup + documentation + go-live |
+
+**Key Deliverables**:
+- ✅ Performance optimizada (<50ms auth overhead, <200ms billing)
+- ✅ Security hardened con billing compliance (DIAN requirements)
+- ✅ Production deployment automatizado con billing configurado
+- ✅ Monitoring y alertas operacionales para billing
 
 ---
 
@@ -141,13 +157,14 @@
 
 ### **Critical Path Dependencies**:
 ```mermaid
-Phase 1 (DB) → Phase 2 (Auth) → Phase 3 (Gateway) → Phase 4 (Business) → Phase 5 (Tests) → Phase 6 (Production)
+Phase 1 (DB+Billing) → Phase 2 (Auth) → Phase 3 (Gateway) → Phase 4 (Business) → Phase 5 (Billing) → Phase 6 (Tests) → Phase 7 (Production)
 ```
 
 ### **Parallel Execution Opportunities**:
 - **Phase 2-3**: Auth integration puede empezar mientras gateway refactor se planea
-- **Phase 4-5**: Unit tests pueden desarrollarse mientras business migration
-- **Phase 5-6**: Performance optimization puede empezar durante testing
+- **Phase 4-5**: Business logic migration y billing schema preparation en paralelo
+- **Phase 5-6**: Billing integration y testing suite pueden desarrollarse simultáneamente
+- **Phase 6-7**: Performance optimization puede empezar durante testing
 
 ### **Risk Mitigation**:
 - **Schema Migration Risk**: Backup completo + rollback strategy + testing en staging

@@ -1,4 +1,4 @@
-from backend.app.database import get_db
+from deprecated.database import get_db
 from backend.app.models.tables import Orden
 from fastapi import APIRouter
 from fastapi import Depends

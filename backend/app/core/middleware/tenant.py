@@ -15,7 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from backend.app.core.config import get_settings
-from backend.app.database import _get_master_engine
+from deprecated.database import _get_master_engine
 
 
 class TenantMiddleware(BaseHTTPMiddleware):

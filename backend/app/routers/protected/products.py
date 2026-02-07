@@ -3,7 +3,12 @@
 Endpoints de productos bajo `/api/v1/products`.
 """
 
-from backend.app.database import get_db
+# DEPRECADO: LÓGICA TRASLADADA AL EDGE FUNCTION business-operations EN supabase/functions/business-operations/
+# Este router será eliminado en versión futura. Usar /api/business/products en su lugar.
+# Migración: products operations → business-operations Edge Function
+# Fecha deprecación: Febrero 2026
+# Fecha eliminación planned: Abril 2026
+from deprecated.database import get_db
 from backend.app.models.inventory import Producto, Receta, RecetaInsumo, Insumo
 from backend.app.schemas.products import ProductoCreate, ProductoResp, ProductoUpdate
 from fastapi import APIRouter, Depends, HTTPException

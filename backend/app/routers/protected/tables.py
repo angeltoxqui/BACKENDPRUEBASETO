@@ -3,7 +3,13 @@
 Incluye endpoints de mesas bajo `/api/v1/tables`.
 """
 
-from backend.app.database import get_db
+# DEPRECADO: LÓGICA TRASLADADA AL EDGE FUNCTION business-operations EN supabase/functions/business-operations/
+# Este router será eliminado en versión futura. Usar /api/business/tables en su lugar.
+# Migración: tables operations → business-operations Edge Function
+# Fecha deprecación: Febrero 2026
+# Fecha eliminación planned: Abril 2026
+
+from deprecated.database import get_db
 from backend.app.models.tables import Mesa, Orden
 from backend.app.schemas.tables import MesaCreate
 from fastapi import APIRouter, Depends

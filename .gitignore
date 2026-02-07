@@ -51,20 +51,31 @@ WARP.md
 
 # OpenMemory - IDE/Assistant specific rules
 .github/instructions/openmemory.instructions.md
-supabase/*.
+
 sql/migrations/_legacy_migrations
 api_test/Supabase local test/environments
-supabase/functions/_deprecated/
-supabase_copy/
 
 # Supabase
 .branches
 .temp
+supabase/functions/_deprecated/
+supabase/migrations/*
+supabase_copy/*
 
 # dotenvx
 .env.keys
 .env.local
 .env.*.local
-supabase/migrations/*
+
 
 *_deprecated/
+deprecated/*
+
+# memoria
+openmemory.md
+openmemory/
+
+sql/deprecated/*
+
+# WARP 
+WARP.md

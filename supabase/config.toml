@@ -426,3 +426,24 @@ entrypoint = "./functions/schema_management/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/schema_management/*.html" ]
+
+# TODO: Verificar que estan importados correctamente, sino, rehacer con cli
+
+[functions.billing-operations]
+enabled = true
+verify_jwt = true
+import_map = "./functions/billing-operations/deno.json"
+# Uncomment to specify a custom file path to the entrypoint.
+# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
+entrypoint = "./functions/billing-operations/index.ts"
+# Specifies static files to be bundled with the function. Supports glob patterns.
+# For example, if you want to serve static HTML pages in your function:
+# static_files = [ "./functions/billing-operations/*.html" ]
+
+[functions.auth-operations]
+enabled = true
+verify_jwt = false
+import_map = "./functions/auth-operations/deno.json"
+# Advanced authentication operations for Supabase Auth
+# Actions: verify_token, refresh_token, change_password, reset_password, verify_email, resend_verification
+entrypoint = "./functions/auth-operations/index.ts"

@@ -1,6 +1,6 @@
 from datetime import date
 
-from backend.app.database import get_db
+from deprecated.database import get_db
 from backend.app.models.inventory import Insumo
 from backend.app.models.inventory import Producto
 from backend.app.models.tables import DetalleOrden

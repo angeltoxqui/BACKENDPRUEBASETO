@@ -3,9 +3,16 @@
 Incluye endpoints de órdenes bajo `/api/v1/orders`.
 """
 
+# DEPRECADO: LÓGICA TRASLADADA AL EDGE FUNCTION business-operations EN supabase/functions/business-operations/
+# Este router será eliminado en versión futura. Usar /api/business/orders en su lugar.
+# Migración: orders operations → business-operations Edge Function
+# Integración con billing: orders can trigger invoice generation via billing-operations
+# Fecha deprecación: Febrero 2026
+# Fecha eliminación planned: Abril 2026
+
 from decimal import Decimal
 
-from backend.app.database import get_db
+from deprecated.database import get_db
 from backend.app.models.inventory import Producto
 from backend.app.models.tables import DetalleOrden, Mesa, Orden
 from backend.app.schemas.inventory import AgregarProductoReq

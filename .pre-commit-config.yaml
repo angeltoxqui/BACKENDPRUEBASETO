@@ -1,44 +1,42 @@
 minimum_pre_commit_version: '3.0.0'
 default_language_version:
   python: python3.11
-exclude: '^(\.venv|venv|env|\.git|__pycache__|migrations)/'
+
+# Evita que pre-commit recorra carpetas grandes/legacy/documentación.
+exclude: '^(?:\.venv|venv|env|\.git|__pycache__|migrations|deprecated|docs|api_test|openmemory|supabase|supabase_copy|deprecated_routers)/'
 
 repos:
-  # 1. LIMPIEZA Y FORMATO (Ruff lo hace todo rápido)
   - repo: https://github.com/astral-sh/ruff-pre-commit
-  # Ruff version.
     rev: v0.14.14
     hooks:
-      # Run the linter.
       - id: ruff-check
-        args: [ --fix, --ignore, "F841" ]
-      # Run the formatter.
+        files: '^(?:backend/|manage\.py$)'
+        args: [--fix, --ignore, "F841"]
       - id: ruff-format
+        files: '^(?:backend/|manage\.py$)'
 
-  # 2. SEGURIDAD AVANZADA (ggshield)
-  # Requiere GITGUARDIAN_API_KEY en tu entorno
   - repo: https://github.com/gitguardian/ggshield
     rev: v1.47.0
     hooks:
       - id: ggshield
-        stages: [commit] # Escanea en cada commit
+        stages: [commit]
         language_version: python3
+        files: '^(?:backend/|manage\.py$)'
 
-  # 3. TIPADO (Mypy) - Solo en push para no frenarte
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v1.19.1
     hooks:
       - id: mypy
         stages: [push]
+        files: '^backend/'
         additional_dependencies: [pydantic, fastapi, types-requests, sqlalchemy]
         args: ["--ignore-missing-imports"]
 
-  # 4. DEPENDENCIAS (Deptry) - Solo en push
   - repo: local
     hooks:
       - id: deptry
         name: deptry
-        entry: deptry .
+        entry: deptry backend
         language: system
         types: [python]
         pass_filenames: false

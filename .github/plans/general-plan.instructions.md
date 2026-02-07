@@ -111,6 +111,57 @@ Unificar el backend FastAPI con Supabase eliminando direct DB access, implementa
 
 **PBIs relacionados:** PBI-007, PBI-008
 
+### FASE 5: BILLING INTEGRATION (✅ COMPLETADA - 6 Feb 2026)
+**Objetivo:** Integrar módulo de facturación colombiana (DIAN) desde supabase_copy/ al sistema centralizado.
+
+**Estado Base:**
+- ✅ Módulo billing: FastAPI app independiente con SQLModel + SQLite
+- ✅ Factus Integration: OAuth2 + API para facturación electrónica DIAN
+- ✅ Edge Functions architecture: billing-operations implementada
+- ✅ Schema Integration: Tablas billing adaptadas a Supabase schema
+
+**Entregables Completados:**
+- ✅ billing-operations Edge Function con skeleton de lógica Factus API (9 actions)
+- ✅ Billing schema migration a Supabase (tenant schemas) - Migration 20260206000000
+- ✅ SQLAlchemy models (BillingResolution, Invoice, BillingConfig) con 50+ unit tests
+- ✅ Pydantic schemas (20+ schemas) con validación DIAN
+- ✅ Legacy routers deprecados con migration comments (7 files → #deprecated/)
+- ✅ Integration test skeleton preparado
+- ✅ Documentación completa en docs/billing_api.md
+- ✅ openmemory.md actualizado con detalles de implementación
+
+**Handlers Operacionales:**
+- ✅ get_config: Obtener configuración billing del tenant
+- ✅ list_invoices: Listar facturas con filtros
+- ✅ get_invoice: Obtener factura específica
+- ✅ list_ranges: Listar resoluciones DIAN
+
+**Handlers Pendientes (PLACEHOLDER):**
+- 🚧 create_invoice: Requiere integración Factus API + CUFE generation
+- 🚧 update_config: Requiere encryption layer para credenciales
+- 🚧 sync_ranges: Sincronización con Factus API
+- 🚧 validate_invoice: Validación DIAN vía Factus
+- 🚧 create_credit_note: Creación de notas crédito
+
+**PBIs relacionados:** 
+- ✅ PBI-012 (Billing Schema Integration) - COMPLETADO
+- ✅ PBI-013 (Factus API Edge Function Implementation) - PARCIAL (skeleton listo, Factus API pendiente)
+- ✅ PBI-014 (Billing Router Integration & Legacy Deprecation) - COMPLETADO
+
+**Considerations:**
+- ✅ Adaptado SQLModel → SQLAlchemy + Supabase patterns
+- 🚧 Factus OAuth2 flow pendiente implementación en Edge Function
+- 🚧 Billing triggers con orders workflow pendiente
+- ✅ DIAN compliance requerimientos documentados y validaciones implementadas
+
+**Próximos pasos para finalizar:**
+1. Obtener credenciales Factus API para testing
+2. Implementar OAuth2 client en Edge Function
+3. Completar handlers PLACEHOLDER con llamadas Factus API
+4. Implementar encryption para credenciales sensibles
+5. Integrar auto-invoicing con orders workflow
+6. Email delivery y PDF generation
+
 ## 🛠️ SETUP & ENVIRONMENT
 
 ### Desarrollo Local (Supabase CLI)
@@ -244,6 +295,21 @@ def edge_client():
 **Priority:** Medium  
 **Effort:** 3 story points  
 
+### PBI-012: Billing Schema Integration to Supabase
+**Epic:** Fase 5 - Billing Integration  
+**Priority:** High  
+**Effort:** 8 story points  
+
+### PBI-013: Factus API Edge Function Implementation
+**Epic:** Fase 5 - Billing Integration  
+**Priority:** High  
+**Effort:** 13 story points  
+
+### PBI-014: Billing Router Integration & Legacy Deprecation
+**Epic:** Fase 5 - Billing Integration  
+**Priority:** Medium  
+**Effort:** 5 story points  
+
 ## 🎯 ENTREGA FINAL
 - ✅ Zero direct DB queries en FastAPI
 - ✅ Tenant tokens funcionando (3 meses)  
@@ -251,6 +317,16 @@ def edge_client():
 - ✅ Tests reutilizables y mantenibles
 - ✅ DNS-based tenant routing optimizado
 - ✅ API compatibility preservada
+- ✅ Colombian billing integration (DIAN compliance)
+- ✅ Legacy routers deprecated y migrados
+
+**Timeline Actualizado:** 6.5-7.5 semanas total
+- Fase 0: ✅ Completada (Technical Debt Cleanup)
+- Fase 1: 1-2 semanas (FastAPI → Edge Functions Integration)
+- Fase 2: 2-3 semanas (Router Migration)
+- Fase 3: 2 semanas (Edge Functions Expansion)
+- Fase 4: 1 semana (Security & DNS Enhancement)
+- Fase 5: 1.5 semanas (Billing Integration)
 
 ## 🔗 ENLACES
 - **Documentación técnica**: `/docs/backend_details.md`

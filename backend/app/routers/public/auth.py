@@ -1,16 +1,20 @@
 """
 Autenticación con Supabase Auth usando cookies HttpOnly seguras.
 
-⚠️ DEPRECATED: Este router será eliminado en favor de Supabase Auth directo.
-Los frontends deben migrar a usar Supabase client libraries directamente.
+Este router integra Supabase Auth con FastAPI proporcionando:
+- Login/logout con email/password
+- Refresh de tokens automático
+- Registro de usuarios
+- Cookies seguras HttpOnly para manejo de sesiones
 
-Estado actual:
-- Login/logout: MIGRAR → usar Supabase Auth SDK
-- Refresh tokens: MIGRAR → manejar via Supabase client
-- Registro: MIGRAR → usar Supabase Auth directo
+Para aplicaciones frontend:
+- Opción 1 (recomendada): Usar Supabase client libraries directamente
+- Opción 2 (legacy/SSR): Usar estos endpoints con cookies HttpOnly
 
-Este módulo se mantiene temporalmente para compatibilidad backward.
-Ver PBI-002 para plan de migración completo.
+Roadmap PBI-002:
+- [ ] Migrar a Edge Functions para operaciones sensibles
+- [ ] Agregar soporte para OAuth providers
+- [ ] Implementar rate limiting por IP
 """
 
 from typing import Annotated
@@ -34,11 +38,25 @@ async def login(request: LoginRequest, response: Response):
     Autenticación con Supabase Auth usando email/password.
     Establece cookies HttpOnly seguras con access_token y refresh_token.
 
-    Paramethers:
-        - request (LoginRequest): datos de login (email, password)
-        - response (Response): objeto de respuesta para establecer cookies
+    Args:
+        request: LoginRequest con email y password
+        response: Response de FastAPI para establecer cookies
+
     Returns:
-        - AuthResponse: resultado del login
+        AuthResponse con mensaje y user_id
+
+    Raises:
+        HTTPException: 401 si credenciales inválidas
+        HTTPException: 500 si error en Supabase
+
+    Example:
+        ```json
+        POST /api/v1/public/auth/login
+        {
+            "email": "user@example.com",
+            "password": "securepassword"
+        }
+        ```
     """
     try:
         supabase = get_supabase_client()
@@ -83,11 +101,23 @@ async def refresh_session(request: Request, response: Response):
     """
     Renueva tokens usando refresh_token cookie.
     Llama a Supabase token endpoint para rotar tokens y actualiza cookies.
-    Paramethers:
-        - request (Request): objeto de solicitud para leer cookies
-        - response (Response): objeto de respuesta para establecer cookies
+
+    Args:
+        request: Request HTTP con refresh_token cookie
+        response: Response para actualizar cookies
+
     Returns:
-        - AuthResponse: resultado del refresh
+        AuthResponse con mensaje de éxito
+
+    Raises:
+        HTTPException: 401 si refresh_token inválido o faltante
+        HTTPException: 503 si error conectando con Supabase
+
+    Example:
+        ```bash
+        POST /api/v1/public/auth/refresh
+        Cookie: refresh_token=<token>
+        ```
     """
     refresh_token = request.cookies.get("refresh_token")
     if not refresh_token:
@@ -138,11 +168,24 @@ async def logout(
     current_user: Annotated[dict, Depends(get_current_user_from_cookie)],
 ):
     """
-    Cierra sesión revocando refresh token y limpiando cookies.
-    """
-    """
+    Cierra sesión revocando refresh token en Supabase y limpiando cookies.
+
     Logout híbrido: intenta revocar en Supabase si es posible,
-    pero siempre limpia cookies locales.
+    pero siempre limpia cookies locales (fail-safe).
+
+    Args:
+        request: Request HTTP
+        response: Response para limpiar cookies
+        current_user: Usuario actual (inyectado por dependencia)
+
+    Returns:
+        AuthResponse con mensaje de logout completado
+
+    Example:
+        ```bash
+        POST /api/v1/public/auth/logout
+        Authorization: Bearer <access_token>
+        ```
     """
     try:
         # Intentar logout en Supabase (mejor esfuerzo)
@@ -165,12 +208,30 @@ async def register(request: RegisterRequest):
     """
     Registro de usuario usando Supabase Auth.
 
-    Paramethers:
-        - request (RegisterRequest): datos de registro (email, password)
-    Returns:
-        - AuthResponse: resultado del registro
+    Args:
+        request: RegisterRequest con email y password
 
-    Nota: No establece cookies automáticamente - usuario debe hacer login después.
+    Returns:
+        AuthResponse con mensaje y user_id
+
+    Raises:
+        HTTPException: 409 si usuario ya registrado
+        HTTPException: 400 si error en el registro
+        HTTPException: 500 si error interno
+
+    Notes:
+        - No establece cookies automáticamente
+        - Usuario debe hacer login después del registro
+        - Puede requerir verificación de email según config de Supabase
+
+    Example:
+        ```json
+        POST /api/v1/public/auth/register
+        {
+            "email": "newuser@example.com",
+            "password": "securepassword123"
+        }
+        ```
     """
     try:
         supabase = get_supabase_client()
