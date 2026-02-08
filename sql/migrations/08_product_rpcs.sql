@@ -1,9 +1,10 @@
 -- ============================================================================
--- Migration 05: Product (Productos) RPCs
+-- Migration 08: Product (Productos) RPCs
 -- Purpose: CRUD RPCs for tenant productos/recetas/receta_insumo tables
 -- Schema: schema-per-tenant (tenant_XXXXXX)
 -- Security: SECURITY DEFINER + REVOKE PUBLIC + GRANT service_role
--- Created: 2026-02-07
+-- Depends on: 05_tenant_template.sql (productos, recetas, receta_insumo, insumos)
+-- Edge Function: product_management (list, create, update, delete)
 -- ============================================================================
 
 -- ============================================================================

@@ -1,9 +1,9 @@
 -- ============================================================================
--- Migration 08: User Account RPCs
+-- Migration 11: User Account RPCs
 -- Purpose: CRUD RPCs for tenant user_account table (empleados internos)
 -- Schema: schema-per-tenant (tenant_XXXXXX)
 -- Security: SECURITY DEFINER + REVOKE PUBLIC + GRANT service_role
--- Created: 2026-02-07
+-- Depends on: 05_tenant_template.sql (user_account table)
 -- ============================================================================
 
 -- ============================================================================

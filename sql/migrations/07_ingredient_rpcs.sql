@@ -1,9 +1,10 @@
 -- ============================================================================
--- Migration 04: Ingredient (Insumos) RPCs
+-- Migration 07: Ingredient (Insumos) RPCs
 -- Purpose: CRUD + stock adjustment RPCs for tenant insumos table
 -- Schema: schema-per-tenant (tenant_XXXXXX)
 -- Security: SECURITY DEFINER + REVOKE PUBLIC + GRANT service_role
--- Created: 2026-02-07
+-- Depends on: 05_tenant_template.sql (insumos table)
+-- Edge Function: ingredient_management (list, create, update, delete, adjust_stock)
 -- ============================================================================
 
 -- ============================================================================

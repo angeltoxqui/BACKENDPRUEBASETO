@@ -1,9 +1,9 @@
 -- ============================================================================
--- Migration 07: Report RPCs
+-- Migration 10: Report RPCs
 -- Purpose: Report RPCs for tenant analytics (today, dashboard, stock, movements)
 -- Schema: schema-per-tenant (tenant_XXXXXX)
 -- Security: SECURITY DEFINER + REVOKE PUBLIC + GRANT service_role
--- Created: 2026-02-07
+-- Depends on: 05_tenant_template.sql (ordenes, productos, insumos tables)
 -- ============================================================================
 
 -- ============================================================================

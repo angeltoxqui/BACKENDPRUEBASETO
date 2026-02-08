@@ -1,9 +1,10 @@
 -- ============================================================================
--- Migration 03: Table (Mesas) RPCs
+-- Migration 06: Table (Mesas) RPCs
 -- Purpose: CRUD RPCs for tenant mesas table
 -- Schema: schema-per-tenant (tenant_XXXXXX)
 -- Security: SECURITY DEFINER + REVOKE PUBLIC + GRANT service_role
--- Created: 2026-02-07
+-- Depends on: 05_tenant_template.sql (mesas, ordenes tables)
+-- Edge Function: table_management (list, create, update, update_status)
 -- ============================================================================
 
 -- ============================================================================

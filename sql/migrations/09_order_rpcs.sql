@@ -1,9 +1,9 @@
 -- ============================================================================
--- Migration 06: Order (Ordenes) RPCs
+-- Migration 09: Order (Ordenes) RPCs
 -- Purpose: CRUD + status + payment RPCs for tenant ordenes/detalle_orden
 -- Schema: schema-per-tenant (tenant_XXXXXX)
 -- Security: SECURITY DEFINER + REVOKE PUBLIC + GRANT service_role
--- Created: 2026-02-07
+-- Depends on: 05_tenant_template.sql (ordenes, detalle_orden tables)
 -- ============================================================================
 
 -- ============================================================================
