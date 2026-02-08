@@ -27,6 +27,24 @@ import pytest
 # Path setup
 # ---------------------------------------------------------------------------
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# ---------------------------------------------------------------------------
+# Load .env.local / .env into os.environ so fixtures that check
+# os.environ.get("SB_LOCAL_URL") actually find the value.
+# Pydantic Settings loads env files into Settings objects but does NOT
+# export them to os.environ — dotenv bridges that gap.
+# ---------------------------------------------------------------------------
+try:
+    from dotenv import load_dotenv
+
+    _env_local = _REPO_ROOT / ".env.local"
+    _env_file = _REPO_ROOT / ".env"
+    if _env_local.exists():
+        load_dotenv(_env_local, override=True)
+    if _env_file.exists():
+        load_dotenv(_env_file, override=False)  # .env.local wins
+except ImportError:  # pragma: no cover
+    pass  # python-dotenv not installed; rely on process env
 _BACKEND_DIR = _REPO_ROOT / "backend"
 if str(_BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(_BACKEND_DIR))

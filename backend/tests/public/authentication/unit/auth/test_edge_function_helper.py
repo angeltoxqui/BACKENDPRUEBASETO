@@ -17,15 +17,28 @@ class TestEdgeFunctionHelper:
     Valida la lógica de llamadas a Edge Functions y RPC functions.
     """
 
+    # Only async test methods need the asyncio mark (strict mode).
+    # Sync tests (test_get_function_url, test_get_rpc_url) must NOT be marked.
+
     @pytest.fixture
     def mock_helper(self):
         """Create EdgeFunctionHelper with mocked dependencies."""
-        with patch(
-            "backend.app.core.client.edge_function_helper.get_service_auth_headers"
-        ) as mock_headers:
+        with (
+            patch(
+                "backend.app.core.client.edge_function_helper.get_service_auth_headers"
+            ) as mock_headers,
+            patch(
+                "backend.app.core.client.edge_function_helper.get_settings"
+            ) as mock_get_settings,
+        ):
             mock_headers.return_value = {"Authorization": "Bearer test-token"}
-            return EdgeFunctionHelper
+            mock_settings = Mock()
+            mock_settings.SUPABASE_URL = "https://test.supabase.co"
+            mock_settings.effective_supabase_url = "https://test.supabase.co"
+            mock_get_settings.return_value = mock_settings
+            yield EdgeFunctionHelper
 
+    @pytest.mark.asyncio
     @patch("httpx.AsyncClient")
     async def test_call_edge_function_success(self, mock_client, mock_helper):
         """call_edge_function returns response data on success."""
@@ -51,6 +64,7 @@ class TestEdgeFunctionHelper:
             timeout=30.0,
         )
 
+    @pytest.mark.asyncio
     @patch("httpx.AsyncClient")
     async def test_call_edge_function_http_error(self, mock_client, mock_helper):
         """call_edge_function raises HTTPException on HTTP error."""
@@ -75,6 +89,7 @@ class TestEdgeFunctionHelper:
         assert exc_info.value.status_code == 400
         assert "Edge function test-function returned 400" in exc_info.value.detail
 
+    @pytest.mark.asyncio
     @patch("httpx.AsyncClient")
     async def test_call_edge_function_network_error(self, mock_client, mock_helper):
         """call_edge_function raises HTTPException on network error."""
@@ -94,6 +109,7 @@ class TestEdgeFunctionHelper:
         assert exc_info.value.status_code == 500
         assert "Failed to call edge function" in exc_info.value.detail
 
+    @pytest.mark.asyncio
     @patch("httpx.AsyncClient")
     async def test_call_rpc_function_success(self, mock_client, mock_helper):
         """call_rpc_function returns RPC result on success."""
@@ -119,6 +135,7 @@ class TestEdgeFunctionHelper:
             timeout=30.0,
         )
 
+    @pytest.mark.asyncio
     @patch("httpx.AsyncClient")
     async def test_call_rpc_function_error(self, mock_client, mock_helper):
         """call_rpc_function raises HTTPException on RPC error."""

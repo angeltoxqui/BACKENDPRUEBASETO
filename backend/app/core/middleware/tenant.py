@@ -41,7 +41,9 @@ class TenantMiddleware(BaseHTTPMiddleware):
             return True
         if path.startswith("/docs") or path.startswith("/redoc"):
             return True
-        if path.startswith("/api/v1/superadmin"):
+        if path.startswith("/api/v1/superadmin") or path.startswith(
+            "/api/v1/super-admin"
+        ):
             return True
         return False
 
@@ -96,7 +98,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
             )
             return True, None
 
-        if result.data is None:
+        if result is None or result.data is None:
             return False, "not_found"
 
         status_val = str(result.data.get("status", "")).lower()

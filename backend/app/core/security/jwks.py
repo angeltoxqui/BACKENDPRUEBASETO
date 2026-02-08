@@ -167,12 +167,14 @@ def decode_supabase_token(token: str) -> Dict[str, Any]:
         ) from exc
 
     # Configuración para validación JWT específica de Supabase
+    # PyJWT v2.x+: verify_aud/verify_iss van en 'options', NO como kwargs top-level
     decode_kwargs: Dict[str, Any] = {
-        "key": public_key,  # public_key es la clave criptográfica real
-        "algorithms": ["RS256", "ES256"],  # Supabase soporta ambos
-        # audience e issuer opcionales - Supabase no siempre los incluye
-        "verify_aud": False,
-        "verify_iss": False,
+        "key": public_key,
+        "algorithms": ["RS256", "ES256"],
+        "options": {
+            "verify_aud": False,
+            "verify_iss": False,
+        },
     }
 
     # Intentar obtener audience/issuer de configuración si disponible
@@ -186,10 +188,10 @@ def decode_supabase_token(token: str) -> Dict[str, Any]:
 
         if audience:
             decode_kwargs["audience"] = audience
-            decode_kwargs["verify_aud"] = True
+            decode_kwargs["options"]["verify_aud"] = True
         if issuer:
             decode_kwargs["issuer"] = issuer
-            decode_kwargs["verify_iss"] = True
+            decode_kwargs["options"]["verify_iss"] = True
 
     except Exception:
         # Si no se puede cargar settings, continuar sin verificación aud/iss

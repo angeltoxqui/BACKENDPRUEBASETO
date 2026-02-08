@@ -72,7 +72,7 @@ def get_current_superadmin(
             detail="No se pudo validar superadmin (Supabase no disponible)",
         )
 
-    if not result.data:
+    if result is None or not getattr(result, "data", None):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No es superadmin")
 
     is_active = result.data.get("is_active", True)

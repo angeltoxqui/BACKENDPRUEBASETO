@@ -25,6 +25,7 @@ deptry
 vulture
 bandit
 detect-secrets
+pytest-asyncio>=0.23.0
 
 # Added for QR feature and Supabase integration
 supabase==2.27.2

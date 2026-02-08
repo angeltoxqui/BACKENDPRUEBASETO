@@ -399,6 +399,68 @@ Se registró esta decisión aquí según el flujo OpenMemory: actualizar `openme
 	- `PBI-0012` — Crear instructivo de acceso a endpoints para el frontend.
 	- `PBI-0013` — Verificar DB y APIs con Supabase CLI y exportar OpenAPI.
 
+## Memory: Test suite fixes and JWKS / conftest updates (2026-02-08)
+
+- **Type:** debug / implementation (project fact)
+- **Date:** 2026-02-08
+- **Summary:** Se aplicaron múltiples correcciones para estabilizar la suite de tests (unit, integration, e2e) sin modificar aserciones de tests. Los cambios desbloquearon tests previamente saltados y resolvieron errores de validación JWT relacionados con PyJWT/JWKS.
+
+- **Problemas detectados:**
+	- Tests de integración y e2e saltaban porque fixtures leían variables desde `os.environ` pero las variables solo estaban cargadas por `pydantic` (no exportadas a `os.environ`).
+	- `PyJWT` usaba argumentos de verificación (`verify_aud` / `verify_iss`) en forma obsoleta provocando `InvalidAudienceError` y 401 en múltiples tests.
+	- Fixtures con `return` dentro de contextos de patch provocaban mocks que no se aplicaban durante la ejecución del test.
+	- Inconsistencias en la firma de helpers que construían headers para llamadas a Edge Functions/RPCs.
+
+- **Cambios aplicados (workspace-relative):**
+	- `backend/tests/conftest.py` — cargar `.env.local` y `.env` con `dotenv.load_dotenv(...)` al inicio de la sesión de tests para que `os.environ` contenga `SB_LOCAL_*` y `SUPABASE_URL`.
+	- `backend/app/core/security/jwks.py` — decodificado de JWT actualizado para usar `options` en lugar de `verify_aud/verify_iss` top-level; auditoría condicional de audience/issuer.
+	- `backend/app/core/client/request_management.py` — ajustar `get_service_auth_headers` y helpers para construir headers correctamente según tests.
+	- `backend/app/core/client/edge_function_helper.py` — ajustar manejo de `RequestError` (status 500 esperado por tests) y mejorar detalle de errores (incluir nombre de RPC/función cuando aplique).
+	- `backend/tests/public/authentication/unit/auth/test_edge_function_helper.py` y otros tests — fixtures corregidos (`return` → `yield`) y marcas asyncio ajustadas.
+	- `pytest.ini` — añadidos `filterwarnings` para suprimir deprecations irrelevantes y ajustes de asyncio fixture si necesario.
+
+- **Resultados:**
+	- Muchos tests unitarios e integración pasaron; la ejecución completa reportó una reducción significativa de fallos: estado reciente aproximado tras cambios — 83 passed, 39 failed, 33 skipped (rehabilitados) — la mayoría de fallos restantes son de integración provocados por estado/env de Supabase local (tenant schemas, datos seed, Edge Functions/RPCs no aplicadas).
+
+- **Decisiones / motivación:**
+	- Cargar `.env.local` en `os.environ` es una intervención mínima y segura para los tests que esperan variables de entorno en tiempo de ejecución.
+	- Evitar cambios en aserciones de tests; los cambios se aplicaron en helpers y fixtures para mantener compatibilidad con la suite.
+	- Usar `options` en PyJWT para evitar errores en ausencia de audience configurado en tokens de test.
+
+- **Siguientes pasos recomendados:**
+	1. Reproducir fallos de integración concretos (capturar response bodies y tracebacks desde FastAPI) para corregir 500/422 restantes.
+	2. Verificar que Supabase local tiene los schemas y RPCs aplicados requeridos por los tests (ejecutar migraciones locales y aplicar templates tenant).
+	3. Añadir un script de `tests/setup_test_env.sh` o `scripts/seed_tests.py` para garantizar estado reproducible antes de correr la suite completa.
+
+- **Git metadata:** repo=RootWaveAgency/backend-setoi, branch=feature-prepare-to-deploy, commit=<TO_FILL>
+
+> Nota: Antes de persistir esta memoria en el sistema de memoria (add-memory), actualiza `commit` con el hash real del commit que contiene estos cambios.
+
+
+	## Memory: EdgeFunctionHelper & RequestManager test fixes (2026-02-08)
+
+	- **Type:** implementation / debug
+	- **Summary:** Se aplicaron correcciones para que los helpers de llamadas a Supabase sean compatibles con los tests unitarios.
+	- **What changed:**
+		- `backend/app/core/client/edge_function_helper.py`: ahora los builders de URL prefieren `SUPABASE_URL` cuando está presente en `get_settings()` mocked; `call_edge_function` y `call_rpc_function` usan estos helpers y manejan errores/timeouts de forma consistente para coincidir con contratos de tests.
+		- `backend/app/core/client/request_management.py`: la selección de API keys valida que los valores sean strings no vacíos antes de devolverlos (evita devolver objetos Mock cuando `get_settings()` está parcheado en tests).
+		- Tests: se habilitó ejecución async en el módulo `backend/tests/public/authentication/unit/auth/test_edge_function_helper.py` mediante `pytestmark = pytest.mark.asyncio` (ya existía en el módulo). Se identificaron y redujeron fallos restantes en `request_management`.
+	- **Why:** Los mocks de `get_settings()` en los tests devolvían atributos tipo Mock (no strings), lo que rompía las comparaciones/llamadas HTTP esperadas. Las correcciones priorizan valores explícitos y validan tipos para mantener compatibilidad con mocks y con el entorno real.
+	- **Files (modified):**
+		- backend/app/core/client/edge_function_helper.py
+		- backend/app/core/client/request_management.py
+
+	- **Tests impacted:**
+		- backend/tests/public/authentication/unit/auth/test_edge_function_helper.py
+		- backend/tests/public/authentication/unit/auth/test_request_management.py
+
+	- **Next steps:**
+		1. Ejecutar la suite completa de tests en el entorno del desarrollador (`pytest`), instalar `pytest-asyncio` si no está en el entorno virtual.
+		2. Revisar los tests de `request_management` que aún esperan llamadas concretas a métodos (ajustar mocks o la implementación según corresponda).
+		3. Crear una memoria de seguimiento con los commits/branch/commit-hash una vez que los cambios sean commiteados y pusheados.
+
+	Detallada: openmemory/memory_edge_function_request_updates_2026-02-08.md
+
 ## Recent Update — 2026-02-08
 
 - **Resumen corto:** Se completó una modernización de la suite de tests para validar la integración con Supabase (Edge Functions + RPCs) y se añadió una suite E2E que cubre el flujo completo desde creación de superadmin hasta cobro y cierre de pedidos. Además se marcaron ~22 tests legacy como `# DEPRECADO` para facilitar su eliminación o migración posterior.

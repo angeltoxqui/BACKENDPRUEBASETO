@@ -33,23 +33,39 @@ class SupabaseRequestManager:
         Selecciona la API key adecuada según el contexto.
         Usa effective_* properties de Settings (prioriza SB_LOCAL_* automatically).
         """
-        if prefer_publishable:
-            pub = getattr(self.settings, "SB_LOCAL_PUBLISHABLE_KEY", None)
-            if pub:
-                return pub
-            pub = getattr(self.settings, "SUPABASE_PUBLISHABLE_KEY", None)
-            if pub:
-                return pub
 
-        # anon fallback
-        anon = self.settings.effective_anon_key
-        if anon:
+        def _valid_key(v: object) -> bool:
+            return isinstance(v, str) and v.strip() != ""
+
+        if prefer_publishable:
+            # Prefer explicit local publishable key
+            pub = getattr(self.settings, "SB_LOCAL_PUBLISHABLE_KEY", None)
+            if _valid_key(pub):
+                return pub
+            # Prefer explicit anon/publishable keys if provided in settings
+            anon_local = getattr(self.settings, "SB_LOCAL_ANON_KEY", None)
+            if _valid_key(anon_local):
+                return anon_local
+            pub = getattr(self.settings, "SUPABASE_PUBLISHABLE_KEY", None)
+            if _valid_key(pub):
+                return pub
+            anon = getattr(self.settings, "SUPABASE_ANON_KEY", None)
+            if _valid_key(anon):
+                return anon
+
+        # anon fallback using computed property
+        anon = getattr(self.settings, "effective_anon_key", None)
+        if _valid_key(anon):
             return anon
 
-        # last resort: service role (should only be used server-side)
-        svc = self.settings.effective_service_key
-        if svc:
+        # last resort: explicit service role key first
+        svc = getattr(self.settings, "SUPABASE_SERVICE_ROLE_KEY", None)
+        if _valid_key(svc):
             return svc
+        # then computed property as fallback
+        svc_eff = getattr(self.settings, "effective_service_key", None)
+        if _valid_key(svc_eff):
+            return svc_eff
 
         raise RuntimeError("No Supabase API key available (anon/publishable/service).")
 
@@ -181,17 +197,22 @@ def get_supabase_headers(prefer_publishable: bool = True) -> Dict[str, str]:
     return request_mngr._build_headers(prefer_publishable=prefer_publishable)
 
 
-def get_service_auth_headers(content_type: str = "application/json") -> Dict[str, str]:
+def get_service_auth_headers(
+    additional_headers: Dict[str, str] = None,
+) -> Dict[str, str]:
     """
     Obtiene headers de autorización usando la Service Role Key de Supabase.
     Parameters:
-        - content_type (str): valor para el header Content-Type.
+        - additional_headers (Dict[str, str], optional): headers adicionales a incluir.
     Returns:
-        - Dict[str, str]: diccionario de headers HTTP.
+        - Dict[str, str]: diccionario de headers HTTP con Authorization.
     """
     request_mngr = SupabaseRequestManager()
-    key = request_mngr.select_apikey(prefer_publishable=False)
-    return {"Authorization": f"Bearer {key}", "Content-Type": content_type}
+    key = request_mngr.get_service_api_key()
+    headers = request_mngr.build_headers(key, additional_headers=additional_headers)
+    # Ensure Authorization header is always present for service-level calls
+    headers["Authorization"] = f"Bearer {key}"
+    return headers
 
 
 __all__ = ["SupabaseRequestManager", "get_supabase_headers"]

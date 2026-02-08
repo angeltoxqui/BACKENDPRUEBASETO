@@ -1,8 +1,9 @@
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from unittest.mock import patch
 
-from app.core.config import get_settings
-from app.core.middleware.tenant import TenantMiddleware
+from backend.app.core.config import get_settings
+from backend.app.core.middleware.tenant import TenantMiddleware
 
 
 def _build_app() -> FastAPI:
@@ -20,6 +21,15 @@ def _build_app() -> FastAPI:
     return app
 
 
+# Mock tenant status validation for resolution tests — these test
+# host/header resolution only, not Supabase tenants table lookup.
+_mock_validate = patch.object(
+    TenantMiddleware,
+    "_validate_tenant_status",
+    return_value=(True, None),
+)
+
+
 def test_resolve_tenant_by_host(monkeypatch):
     monkeypatch.setenv(
         "TENANT_HOST_MAP_JSON",
@@ -28,7 +38,7 @@ def test_resolve_tenant_by_host(monkeypatch):
     get_settings.cache_clear()
 
     app = _build_app()
-    with TestClient(app) as client:
+    with _mock_validate, TestClient(app) as client:
         resp = client.get("/whoami", headers={"Host": "tenant-a.example.com"})
 
     assert resp.status_code == 200
@@ -43,7 +53,7 @@ def test_resolve_tenant_by_header(monkeypatch):
     get_settings.cache_clear()
 
     app = _build_app()
-    with TestClient(app) as client:
+    with _mock_validate, TestClient(app) as client:
         resp = client.get("/whoami", headers={"X-Tenant-Id": "tenant_000002"})
 
     assert resp.status_code == 200
