@@ -89,7 +89,10 @@ def init_jwks_manager(settings) -> None:
     """
     global jwks_manager
 
-    jwks_url = getattr(settings, "SUPABASE_JWKS_URL", None)
+    # Usar effective_jwks_url que prioriza SB_LOCAL_URL sobre SUPABASE_JWKS_URL
+    jwks_url = getattr(settings, "effective_jwks_url", None) or getattr(
+        settings, "SUPABASE_JWKS_URL", None
+    )
     jwks_ttl = getattr(settings, "JWKS_CACHE_TTL", 300)
 
     if not jwks_url:

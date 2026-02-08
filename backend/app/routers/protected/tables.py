@@ -1,72 +1,86 @@
-"""Routers protegidos: Tables.
+"""Protected routers: Tables.
 
-Incluye endpoints de mesas bajo `/api/v1/tables`.
+Endpoints for tables under `/api/v1/tables`.
+Uses Edge Function `table_management` via EdgeFunctionHelper.
 """
 
-# DEPRECADO: LÓGICA TRASLADADA AL EDGE FUNCTION business-operations EN supabase/functions/business-operations/
-# Este router será eliminado en versión futura. Usar /api/business/tables en su lugar.
-# Migración: tables operations → business-operations Edge Function
-# Fecha deprecación: Febrero 2026
-# Fecha eliminación planned: Abril 2026
-
-from deprecated.database import get_db
-from backend.app.models.tables import Mesa, Orden
-from backend.app.schemas.tables import MesaCreate
-from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
+from backend.app.core.client.edge_function_helper import EdgeFunctionHelper
+from backend.app.schemas.protected.tables import MesaCreate
+from fastapi import APIRouter, HTTPException, Request
 
 router = APIRouter(tags=["tables"])
 
 
 @router.post("/")
-def crear_mesa(m: MesaCreate, db: Session = Depends(get_db)):
-    nuevo = Mesa(nombre=m.nombre, notas=m.notas)
-    db.add(nuevo)
-    db.commit()
-    db.refresh(nuevo)
-    return nuevo
+async def create_table(m: MesaCreate, request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    result = await EdgeFunctionHelper.call_edge_function(
+        "table_management",
+        {
+            "action": "create",
+            "tenant_id": tenant_id,
+            "nombre": m.nombre,
+            "notas": m.notas,
+        },
+    )
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=400, detail=result.get("error", "Error creando mesa")
+        )
+    return result.get("data")
 
 
 @router.get("/")
-def ver_mesas(db: Session = Depends(get_db)):
-    mesas = db.query(Mesa).all()
-    res = []
-    for m in mesas:
-        estado = "libre"
-        if m.ocupada:
-            orden = (
-                db.query(Orden)
-                .filter(Orden.mesa_id == m.id, Orden.estado != "pagada")
-                .first()
-            )
-            if orden:
-                estado = orden.estado
-        res.append(
-            {
-                "id": m.id,
-                "nombre": m.nombre,
-                "ocupada": m.ocupada,
-                "estado_visual": estado,
-            }
+async def list_tables(request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    result = await EdgeFunctionHelper.call_edge_function(
+        "table_management",
+        {"action": "list", "tenant_id": tenant_id},
+    )
+    return result.get("data", [])
+
+
+@router.patch("/{table_id}/occupy")
+async def occupy_table(table_id: int, request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    result = await EdgeFunctionHelper.call_edge_function(
+        "table_management",
+        {
+            "action": "update_status",
+            "tenant_id": tenant_id,
+            "mesa_id": table_id,
+            "ocupada": True,
+        },
+    )
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=400, detail=result.get("error", "Table not found")
         )
-    return res
+    return {"ok": True, "table_id": table_id}
 
 
-@router.patch("/{mesa_id}/ocupar")
-def ocupar_mesa(mesa_id: int, db: Session = Depends(get_db)):
-    mesa = db.query(Mesa).filter(Mesa.id == mesa_id).first()
-    if not mesa:
-        return {"ok": False, "detail": "Mesa no encontrada"}
-    mesa.ocupada = True
-    db.commit()
-    return {"ok": True, "mesa_id": mesa.id}
-
-
-@router.patch("/{mesa_id}/liberar")
-def liberar_mesa(mesa_id: int, db: Session = Depends(get_db)):
-    mesa = db.query(Mesa).filter(Mesa.id == mesa_id).first()
-    if not mesa:
-        return {"ok": False, "detail": "Mesa no encontrada"}
-    mesa.ocupada = False
-    db.commit()
-    return {"ok": True, "mesa_id": mesa.id}
+@router.patch("/{table_id}/release")
+async def release_table(table_id: int, request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    result = await EdgeFunctionHelper.call_edge_function(
+        "table_management",
+        {
+            "action": "update_status",
+            "tenant_id": tenant_id,
+            "mesa_id": table_id,
+            "ocupada": False,
+        },
+    )
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=400, detail=result.get("error", "Table not found")
+        )
+    return {"ok": True, "table_id": table_id}

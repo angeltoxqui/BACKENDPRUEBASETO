@@ -21,6 +21,12 @@ export * from "./types_auth_operations.ts";
 // Import and re-export all billing operations types
 export * from "./types_billing_operations.ts";
 
+// Import and re-export all POS operations types
+export * from "./types_table_management.ts";
+export * from "./types_ingredient_management.ts";
+export * from "./types_product_management.ts";
+export * from "./types_order_management.ts";
+
 /**
  * Helper para crear respuestas JSON
  */

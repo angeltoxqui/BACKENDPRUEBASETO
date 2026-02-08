@@ -53,10 +53,8 @@ class EdgeFunctionHelper:
         # Reutilizar get_settings() de arquitectura modular
         settings = get_settings()
 
-        # Usar las variables de entorno configuradas (SB_LOCAL_URL o SUPABASE_URL)
-        import os
-
-        base_url = os.environ.get("SB_LOCAL_URL") or settings.SUPABASE_URL
+        # Usar effective_supabase_url (prioriza SB_LOCAL_URL sobre SUPABASE_URL)
+        base_url = settings.effective_supabase_url
         if not base_url:
             logger.error("Missing Supabase base url for Edge Functions")
             raise HTTPException(

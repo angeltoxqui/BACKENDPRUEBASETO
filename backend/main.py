@@ -20,8 +20,6 @@ except ImportError:
 
 try:
     from backend.app.core.middleware.tenant import TenantMiddleware
-    from backend.app.models.superadmin import SuperAdmin  # noqa: F401
-    from backend.app.models.tenant import Tenant  # noqa: F401
     from backend.app.routers import api_router
     from backend.app.core.config import get_settings as _get_settings_runtime
 except ImportError:

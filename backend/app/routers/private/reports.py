@@ -1,89 +1,73 @@
-from datetime import date
+"""Private routers: Reports.
 
-from deprecated.database import get_db
-from backend.app.models.inventory import Insumo
-from backend.app.models.inventory import Producto
-from backend.app.models.tables import DetalleOrden
-from backend.app.models.tables import Orden
-from fastapi import APIRouter
-from fastapi import Depends
-from sqlalchemy import desc
-from sqlalchemy import func
-from sqlalchemy.orm import Session
+Endpoints under `/api/v1/reports`.
+Uses RPCs `get_tenant_report_today`, `get_tenant_dashboard`,
+`get_tenant_stock_report`, `get_tenant_movements` via EdgeFunctionHelper.
+"""
 
-router = APIRouter(prefix="/reportes")
+from backend.app.core.client.edge_function_helper import EdgeFunctionHelper
+from fastapi import APIRouter, HTTPException, Request
+
+router = APIRouter(prefix="/reports")
 
 
-@router.get("/hoy")
-def reporte_hoy(db: Session = Depends(get_db)):
-    hoy = date.today()
-    ventas = (
-        db.query(Orden)
-        .filter(Orden.estado == "pagada", func.date(Orden.fecha_creacion) == hoy)
-        .all()
+@router.get("/")
+async def reports_health():
+    """Health check for reports module."""
+    return {"ok": True, "module": "reports"}
+
+
+@router.get("/today")
+async def report_today(request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    result = await EdgeFunctionHelper.call_rpc_function(
+        "get_tenant_report_today",
+        {"p_tenant_id": tenant_id},
     )
-    return {
-        "total_dinero_ventas": sum(v.total for v in ventas),
-        "total_propinas": sum(v.propina for v in ventas),
-        "total_caja": sum(v.total + v.propina for v in ventas),
-        "cantidad_mesas_atendidas": len(ventas),
-    }
+    if isinstance(result, dict) and result.get("error"):
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
 
 
 @router.get("/dashboard")
-def dashboard(db: Session = Depends(get_db)):
-    ranking = (
-        db.query(Producto.nombre, func.sum(DetalleOrden.cantidad))
-        .join(DetalleOrden)
-        .group_by(Producto.id)
-        .all()
+async def dashboard(request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    result = await EdgeFunctionHelper.call_rpc_function(
+        "get_tenant_dashboard",
+        {"p_tenant_id": tenant_id},
     )
-    ventas_hoy = (
-        db.query(Orden)
-        .filter(
-            Orden.estado == "pagada", func.date(Orden.fecha_creacion) == date.today()
-        )
-        .all()
+    if isinstance(result, dict) and result.get("error"):
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+
+@router.get("/stock")
+async def report_stock(request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    result = await EdgeFunctionHelper.call_rpc_function(
+        "get_tenant_stock_report",
+        {"p_tenant_id": tenant_id},
     )
-    return {
-        "ranking": {"labels": [r[0] for r in ranking], "data": [r[1] for r in ranking]},
-        "finanzas": {
-            "neto": sum(v.total for v in ventas_hoy),
-            "propinas": sum(v.propina for v in ventas_hoy),
-        },
-    }
+    if isinstance(result, dict) and result.get("error"):
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result if isinstance(result, list) else []
 
 
-@router.get("/existencias")
-def reporte_existencias(db: Session = Depends(get_db)):
-    insumos = db.query(Insumo).all()
-    return [
-        {
-            "nombre": i.nombre,
-            "stock": i.stock_actual,
-            "unidad": i.unidad_medida,
-            "costo": i.costo,
-        }
-        for i in insumos
-    ]
-
-
-@router.get("/movimientos")
-def reporte_movimientos(db: Session = Depends(get_db)):
-    movimientos = (
-        db.query(DetalleOrden.cantidad, Producto.nombre, Orden.fecha_creacion)
-        .join(Orden)
-        .join(Producto)
-        .order_by(desc(Orden.fecha_creacion))
-        .limit(50)
-        .all()
+@router.get("/movements")
+async def report_movements(request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    result = await EdgeFunctionHelper.call_rpc_function(
+        "get_tenant_movements",
+        {"p_tenant_id": tenant_id, "p_limit": 50},
     )
-    return [
-        {
-            "fecha": m[2].strftime("%Y-%m-%d %H:%M"),
-            "producto": m[1],
-            "cantidad": m[0],
-            "tipo": "Venta",
-        }
-        for m in movimientos
-    ]
+    if isinstance(result, dict) and result.get("error"):
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result if isinstance(result, list) else []

@@ -30,7 +30,13 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/super-admin", tags=["superadmin"])
+router = APIRouter(prefix="/super-admin", tags=["superadmin"])
+
+
+@router.get("/")
+async def superadmin_health():
+    """Health check for superadmin module."""
+    return {"ok": True, "module": "super-admin"}
 
 
 @router.get("/stores/", response_model=List[StoreResponse])

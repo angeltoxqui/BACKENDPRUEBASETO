@@ -1,42 +1,74 @@
-# DEPRECADO: FUNCIONALIDAD INTEGRADA EN orders workflow EN supabase/functions/business-operations/
-# Este router será eliminado en versión futura. Usar /api/business/orders para kitchen operations.
-# Migración: kitchen operations → business-operations Edge Function (orders module)
-# Fecha deprecación: Febrero 2026
-# Fecha eliminación planned: Abril 2026
+"""Protected routers: Kitchen.
 
-from datetime import datetime
+Endpoints for kitchen under `/api/v1/kitchen`.
+Uses RPC `get_tenant_kitchen_orders` and Edge Function `order_management`
+via EdgeFunctionHelper.
+"""
 
-from deprecated.database import get_db
-from backend.app.models.tables import Orden
-from fastapi import APIRouter
-from fastapi import Depends
-from sqlalchemy.orm import Session
+from backend.app.core.client.edge_function_helper import EdgeFunctionHelper
+from fastapi import APIRouter, HTTPException, Request
 
 router = APIRouter()
 
 
-@router.get("/pendientes")
-def cocina(db: Session = Depends(get_db)):
-    ordenes = (
-        db.query(Orden)
-        .filter(Orden.estado.in_(["abierta", "listo_para_entregar"]))
-        .order_by(Orden.fecha_creacion.asc())
-        .all()
+@router.get("/")
+async def kitchen_health():
+    """Health check for kitchen module."""
+    return {"ok": True, "module": "kitchen"}
+
+
+@router.get("/pending")
+async def get_pending_orders(request: Request):
+    """Get all pending orders for the kitchen."""
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant not resolved")
+    result = await EdgeFunctionHelper.call_rpc_function(
+        "get_tenant_kitchen_orders",
+        {"p_tenant_id": tenant_id},
     )
-    res = []
-    for o in ordenes:
-        minutos = int((datetime.now() - o.fecha_creacion).total_seconds() / 60)
-        items = [
-            {"producto": i.producto.nombre, "cantidad": i.cantidad, "notas": i.notas}
-            for i in o.items
-        ]
-        res.append(
-            {
-                "orden_id": o.id,
-                "mesa": o.mesa.nombre,
-                "minutos_espera": minutos,
-                "estado": o.estado,
-                "items": items,
-            }
+    return result if result else []
+
+
+@router.post("/{order_id}/mark-ready")
+async def mark_order_ready(order_id: int, request: Request):
+    """Kitchen marks an order as ready for delivery."""
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant not resolved")
+    result = await EdgeFunctionHelper.call_edge_function(
+        "order_management",
+        {
+            "action": "update_status",
+            "tenant_id": tenant_id,
+            "orden_id": order_id,
+            "nuevo_estado": "listo_para_entregar",
+        },
+    )
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=404, detail=result.get("error", "Order not found")
         )
-    return res
+    return {"ok": True}
+
+
+@router.post("/{order_id}/complete")
+async def complete_order(order_id: int, request: Request):
+    """Kitchen marks an order as fully completed."""
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant not resolved")
+    result = await EdgeFunctionHelper.call_edge_function(
+        "order_management",
+        {
+            "action": "update_status",
+            "tenant_id": tenant_id,
+            "orden_id": order_id,
+            "nuevo_estado": "completada",
+        },
+    )
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=404, detail=result.get("error", "Order not found")
+        )
+    return {"ok": True}

@@ -67,9 +67,12 @@ supabase_copy/*
 .env.local
 .env.*.local
 
-
+# Deprecated
 *_deprecated/
-deprecated/*
+deprecated/
+.github/instructions/deprecated
+.github/plans/deprecated
+backend/tests/deprecated/
 
 # memoria
 openmemory.md
@@ -79,3 +82,4 @@ sql/deprecated/*
 
 # WARP 
 WARP.md
+

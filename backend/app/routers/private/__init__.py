@@ -1,26 +1,17 @@
-"""Routers protegidos (requieren autenticación).
+"""Private routers (require authentication + admin/owner role).
 
-Incluye:
-- Admin: Productos, insumos, recetas
-- orders: Órdenes, detalles
-- tables: Mesas
-- kitchen: Panel de cocina
-
+All routers call Edge Functions / RPCs via EdgeFunctionHelper.
+No direct DB access (SQLAlchemy removed).
 """
 
 from fastapi import APIRouter
 
-from . import admin
-from . import billing
-from . import reports
-from . import states
+from . import admin, billing, reports
 
 admin_router = APIRouter(tags=["admin"])
 
-# Nota: los routers hijos ya definen sus propios prefixes (/admin, /billing, /reportes, /ordenes)
 admin_router.include_router(admin.router)
 admin_router.include_router(billing.router)
 admin_router.include_router(reports.router)
-admin_router.include_router(states.router)
 
 __all__ = ["admin_router"]

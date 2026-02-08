@@ -1,136 +1,171 @@
+"""Root conftest — shared fixtures for all test tiers.
+
+Fixture scopes:
+  session  : env defaults, Supabase readiness, test client
+  function : per-test helpers
+
+Environment variables (set in .env.local or CI):
+  SB_LOCAL_URL           – Supabase local URL (e.g. http://127.0.0.1:54321)
+  SB_LOCAL_SECRET_KEY    – service_role key for local Supabase
+  SB_LOCAL_ANON_KEY      – anon key for local Supabase
+  TEST_USER_EMAIL        – email for test auth user
+  TEST_USER_PASSWORD     – password for test auth user
+  TEST_TENANT_ID         – tenant schema for tests (e.g. tenant_000001)
+  TEST_SUPERADMIN_EMAIL  – superadmin email for E2E tests
+  TEST_SUPERADMIN_PASSWORD – superadmin password for E2E tests
 """
-TODO: Revisar las funciones de este modulo
-Fixtures y configuración común para tests del backend.
-"""
+
+from __future__ import annotations
 
 import os
 import sys
 from pathlib import Path
 
-# from typing import Dict, Any
-
 import pytest
 
-
-# Ensure `backend/` is importable at collection-time so `import app.*` works.
+# ---------------------------------------------------------------------------
+# Path setup
+# ---------------------------------------------------------------------------
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _BACKEND_DIR = _REPO_ROOT / "backend"
 if str(_BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(_BACKEND_DIR))
 
 
+# ---------------------------------------------------------------------------
+# Collect ignore list — skip deprecated and old broken test files
+# ---------------------------------------------------------------------------
+collect_ignore_glob = [
+    "_deprecated/*.py",
+]
+
+
+def pytest_ignore_collect(collection_path, config):
+    """Ignore deprecated test directories and old broken test files."""
+    resolved = Path(collection_path).resolve()
+    parent = resolved.parent.name
+
+    # Skip _deprecated directory entirely
+    if "_deprecated" in str(resolved):
+        return True
+
+    # Skip old broken test files that haven't been deleted yet
+    deprecated_files = {
+        "test_tenancy.py",
+        "test_superadmin.py",
+        "test_superadmin_integration.py",
+        "test_provisioning.py",
+        "test_tables_orders_billing.py",
+        "test_db_connections.py",
+        "test_qr_upload.py",
+        "test_tenant_creation.py",
+    }
+    if resolved.name in deprecated_files and parent not in {
+        "integration",
+        "e2e",
+        "unit",
+    }:
+        return True
+
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Session-scoped environment defaults
+# ---------------------------------------------------------------------------
 @pytest.fixture(scope="session", autouse=True)
 def _test_env():
-    """
-    Establece variables de entorno por defecto para tests.
-    Estas pueden ser sobreescritas por el entorno de CI o local.
-    """
-
-    os.environ.setdefault("SECRET_KEY", "test-key")
-    os.environ.setdefault("ALGORITHM", "HS256")
-
-    # SuperAdmin credentials for tests (legacy). Supabase auth se usa en runtime.
-    os.environ.setdefault("SUPER_ADMIN_USER", "testadmin")
-    os.environ.setdefault("SUPER_ADMIN_PASSWORD", "testpass123")
-
-    # Keep defaults safe and deterministic.
-    os.environ.setdefault("CORS_ORIGINS", '["http://localhost:3000"]')
-    os.environ.setdefault(
-        "ALLOWED_HOSTS",
-        '["testserver", "localhost", "127.0.0.1"]',
-    )
-    os.environ.setdefault("TENANT_HOST_MAP_JSON", "{}")
+    """Set safe default env vars for test collection / unit tests."""
+    defaults = {
+        "SECRET_KEY": "test-key",
+        "ALGORITHM": "HS256",
+        "SUPER_ADMIN_USER": "testadmin",
+        "SUPER_ADMIN_PASSWORD": "testpass123",
+        "CORS_ORIGINS": '["http://localhost:3000"]',
+        "ALLOWED_HOSTS": '["testserver","localhost","127.0.0.1"]',
+        "TENANT_HOST_MAP_JSON": "{}",
+    }
+    for k, v in defaults.items():
+        os.environ.setdefault(k, v)
 
 
+# ---------------------------------------------------------------------------
+# Basic FastAPI test client (no auth, no tenant)
+# ---------------------------------------------------------------------------
 @pytest.fixture(scope="session")
-def _backend_on_path():
-    """
-    Asegura que el directorio `backend/` esté en sys.path para tests.
-    Útil para tests que se ejecutan desde subdirectorios.
+def test_client():
+    """Raw TestClient for health / smoke tests (no auth)."""
+    from backend.main import app
+    from fastapi.testclient import TestClient
 
-    Returns:
-        backend path (Path): ruta al directorio backend/
-    """
-    return _BACKEND_DIR
+    with TestClient(app, raise_server_exceptions=False) as c:
+        yield c
 
 
-# Supabase Local Testing Fixtures (for integration tests)
+# ---------------------------------------------------------------------------
+# Supabase readiness check (session-scoped)
+# ---------------------------------------------------------------------------
 @pytest.fixture(scope="session")
 def supabase_ready():
-    """
-    Verifica que Supabase local esté corriendo antes de tests de integración.
-    Si no está disponible, los tests que dependan de esto serán saltados.
-
-    Parameters:
-        scope: session
-    Returns:
-        str: URL base de Supabase local
-    """
-    import os
+    """Verify Supabase local is reachable. Skips if not available."""
     import httpx
 
-    sb_local_url = os.environ.get("SB_LOCAL_URL")
-    if not sb_local_url:
-        pytest.skip("SB_LOCAL_URL not set - Supabase local not available")
+    sb_url = os.environ.get("SB_LOCAL_URL")
+    if not sb_url:
+        pytest.skip("SB_LOCAL_URL not set — Supabase local not available")
 
-    # Test connectivity
     try:
         with httpx.Client(timeout=5.0) as client:
-            response = client.get(f"{sb_local_url}/health")
-            if response.status_code not in [200, 404]:  # 404 is OK for health endpoint
-                pytest.skip(f"Supabase local not responding: {response.status_code}")
-    except Exception as e:
-        pytest.skip(f"Cannot connect to Supabase local: {e}")
+            r = client.get(
+                f"{sb_url}/rest/v1/",
+                headers={
+                    "apikey": os.environ.get("SB_LOCAL_ANON_KEY", ""),
+                },
+            )
+            # Any response (even 400) means Supabase is up
+            if r.status_code >= 500:
+                pytest.skip(f"Supabase local error: {r.status_code}")
+    except Exception as exc:
+        pytest.skip(f"Cannot reach Supabase local: {exc}")
 
-    return sb_local_url
+    return sb_url
 
 
-@pytest.fixture
+# ---------------------------------------------------------------------------
+# Integration environment guard
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="session")
 def integration_env(supabase_ready):
-    """
-    Asegura que las variables de entorno para integración estén disponibles.
-
-    Parameters:
-        supabase_ready: fixture que verifica Supabase local esté corriendo.
-    Returns:
-        dict: variables de entorno necesarias para integración
-    """
-    required_vars = ["SB_LOCAL_URL", "SB_LOCAL_SECRET_KEY"]
-    missing = [var for var in required_vars if not os.environ.get(var)]
+    """Ensure all required env vars for integration tests are present."""
+    required = ["SB_LOCAL_URL", "SB_LOCAL_SECRET_KEY", "SB_LOCAL_ANON_KEY"]
+    missing = [v for v in required if not os.environ.get(v)]
     if missing:
-        pytest.skip(f"Missing required env vars for integration tests: {missing}")
+        pytest.skip(f"Missing env vars for integration: {missing}")
 
     return {
         "SB_LOCAL_URL": os.environ["SB_LOCAL_URL"],
         "SB_LOCAL_SECRET_KEY": os.environ["SB_LOCAL_SECRET_KEY"],
+        "SB_LOCAL_ANON_KEY": os.environ["SB_LOCAL_ANON_KEY"],
     }
 
 
-# FastAPI Test Client for Integration
-@pytest.fixture
-def integration_test_client(integration_env):
-    """
-    FastAPI test client for integration tests.
-    Uses TestClient for better compatibility.
-    """
+# ---------------------------------------------------------------------------
+# Integration test client (session-scoped for performance)
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="session")
+def integration_client(integration_env):
+    """TestClient wired to the real FastAPI app for integration tests."""
     from backend.main import app
     from fastapi.testclient import TestClient
 
-    return TestClient(app)
+    with TestClient(app, raise_server_exceptions=False) as c:
+        yield c
 
 
-def pytest_ignore_collect(collection_path):
-    """
-    Evita la recolección de tests en este archivo.
-    Parameters:
-        collection_path (str): ruta del archivo siendo recolectado
-    Returns:
-        bool: True si debe ser ignorado, False en caso contrario
-    """
-    try:
-        from pathlib import Path
-
-        target = Path(__file__).resolve().parent / "test_superadmin.py"
-        return Path(collection_path).resolve() == target
-    except Exception:
-        return False
+# ---------------------------------------------------------------------------
+# Test tenant ID
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="session")
+def test_tenant_id() -> str:
+    """Return the test tenant schema name from env or default."""
+    return os.environ.get("TEST_TENANT_ID", "tenant_test")

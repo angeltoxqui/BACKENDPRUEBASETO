@@ -1,89 +1,109 @@
 """Routers protegidos: Products.
 
 Endpoints de productos bajo `/api/v1/products`.
+Usa Edge Function `product_management` via EdgeFunctionHelper.
 """
 
-# DEPRECADO: LÓGICA TRASLADADA AL EDGE FUNCTION business-operations EN supabase/functions/business-operations/
-# Este router será eliminado en versión futura. Usar /api/business/products en su lugar.
-# Migración: products operations → business-operations Edge Function
-# Fecha deprecación: Febrero 2026
-# Fecha eliminación planned: Abril 2026
-from deprecated.database import get_db
-from backend.app.models.inventory import Producto, Receta, RecetaInsumo, Insumo
-from backend.app.schemas.products import ProductoCreate, ProductoResp, ProductoUpdate
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from backend.app.core.client.edge_function_helper import EdgeFunctionHelper
+from backend.app.schemas.protected.products import ProductoCreate, ProductoUpdate
+from fastapi import APIRouter, HTTPException, Request
 
 router = APIRouter(tags=["products"])
 
 
 @router.get("/")
-def list_products(db: Session = Depends(get_db)):
-    return db.query(Producto).all()
+async def list_products(request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    result = await EdgeFunctionHelper.call_edge_function(
+        "product_management",
+        {"action": "list", "tenant_id": tenant_id},
+    )
+    return result.get("data", [])
 
 
-@router.post("/", response_model=ProductoResp)
-def create_product(p: ProductoCreate, db: Session = Depends(get_db)):
-    nuevo = Producto(nombre=p.nombre, precio=p.precio, nota=p.notas)
-    db.add(nuevo)
-    db.commit()
-    db.refresh(nuevo)
-
-    receta = Receta(producto_id=nuevo.id)
-    db.add(receta)
-    db.flush()
-
-    nombres_ing = []
-    for ingrediente in p.ingredientes:
-        insumo = db.query(Insumo).filter(Insumo.id == ingrediente.insumo_id).first()
-        if insumo:
-            nombres_ing.append(insumo.nombre)
-        db.add(
-            RecetaInsumo(
-                receta_id=receta.id,
-                insumo_id=ingrediente.insumo_id,
-                cantidad=ingrediente.cantidad_requerida,
-            )
+@router.post("/")
+async def create_product(p: ProductoCreate, request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    receta = [
+        {"insumo_id": ing.insumo_id, "cantidad": ing.cantidad_requerida}
+        for ing in p.ingredientes
+    ]
+    result = await EdgeFunctionHelper.call_edge_function(
+        "product_management",
+        {
+            "action": "create",
+            "tenant_id": tenant_id,
+            "nombre": p.nombre,
+            "precio": p.precio,
+            "nota": p.notas,
+            "receta": receta,
+        },
+    )
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=400, detail=result.get("error", "Error creando producto")
         )
-
-    if not nuevo.nota:
-        nuevo.nota = ", ".join(nombres_ing) if nombres_ing else "Sin ingredientes base"
-    db.commit()
-    db.refresh(nuevo)
-    return nuevo
+    return result.get("data")
 
 
-@router.get("/{product_id}", response_model=ProductoResp)
-def get_product(product_id: int, db: Session = Depends(get_db)):
-    prod = db.query(Producto).filter(Producto.id == product_id).first()
-    if not prod:
-        raise HTTPException(status_code=404, detail="Producto no encontrado")
-    return prod
+@router.get("/{product_id}")
+async def get_product(product_id: int, request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    # List all and filter - simpler than a dedicated RPC for single product
+    result = await EdgeFunctionHelper.call_edge_function(
+        "product_management",
+        {"action": "list", "tenant_id": tenant_id},
+    )
+    products = result.get("data", [])
+    if isinstance(products, list):
+        for prod in products:
+            if prod.get("id") == product_id:
+                return prod
+    raise HTTPException(status_code=404, detail="Producto no encontrado")
 
 
-@router.put("/{product_id}", response_model=ProductoResp)
-def update_product(product_id: int, p: ProductoUpdate, db: Session = Depends(get_db)):
-    prod = db.query(Producto).filter(Producto.id == product_id).first()
-    if not prod:
-        raise HTTPException(status_code=404, detail="Producto no encontrado")
+@router.put("/{product_id}")
+async def update_product(product_id: int, p: ProductoUpdate, request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    payload: dict = {
+        "action": "update",
+        "tenant_id": tenant_id,
+        "producto_id": product_id,
+    }
     update_data = p.model_dump(exclude_unset=True)
-    for k, v in update_data.items():
-        setattr(prod, k, v)
-    db.commit()
-    db.refresh(prod)
-    return prod
+    # Map 'notas' field to 'nota' for RPC compatibility
+    if "notas" in update_data:
+        update_data["nota"] = update_data.pop("notas")
+    if "ingredientes" in update_data:
+        update_data.pop("ingredientes")  # Handled separately if needed
+    payload.update(update_data)
+    result = await EdgeFunctionHelper.call_edge_function("product_management", payload)
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=400, detail=result.get("error", "Error actualizando producto")
+        )
+    return result.get("data")
 
 
 @router.delete("/{product_id}")
-def delete_product(product_id: int, db: Session = Depends(get_db)):
-    recetas_ids = [
-        r.id for r in db.query(Receta).filter(Receta.producto_id == product_id)
-    ]
-    if recetas_ids:
-        db.query(RecetaInsumo).filter(RecetaInsumo.receta_id.in_(recetas_ids)).delete(
-            synchronize_session=False
+async def delete_product(product_id: int, request: Request):
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if not tenant_id:
+        raise HTTPException(status_code=400, detail="Tenant no resuelto")
+    result = await EdgeFunctionHelper.call_edge_function(
+        "product_management",
+        {"action": "delete", "tenant_id": tenant_id, "producto_id": product_id},
+    )
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=400, detail=result.get("error", "Error eliminando producto")
         )
-    db.query(Receta).filter(Receta.producto_id == product_id).delete()
-    db.query(Producto).filter(Producto.id == product_id).delete()
-    db.commit()
     return {"ok": True}

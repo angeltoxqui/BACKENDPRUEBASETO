@@ -1,54 +1,9 @@
-from deprecated.database import get_db
-from backend.app.models.tables import Orden
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import HTTPException
-from fastapi import status
-from sqlalchemy.orm import Session
+"""DEPRECATED: Order state endpoints moved to protected routers.
 
-router = APIRouter(prefix="/ordenes")
+- mark_ready → protected/kitchen.py  (POST /{order_id}/mark-ready)
+- deliver    → protected/orders.py   (POST /{order_id}/deliver)
+- request-bill → protected/orders.py (POST /{order_id}/request-bill)
+- complete   → protected/kitchen.py  (POST /{order_id}/complete)
 
-
-@router.post("/{orden_id}/marcar_listo")
-def marcar_listo(orden_id: int, db: Session = Depends(get_db)):
-    updated = (
-        db.query(Orden)
-        .filter(Orden.id == orden_id, Orden.estado != "pagada")
-        .update({"estado": "listo_para_entregar"})
-    )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Orden no encontrada"
-        )
-    db.commit()
-    return {"ok": True}
-
-
-@router.post("/{orden_id}/entregar_mesa")
-def entregar_mesa(orden_id: int, db: Session = Depends(get_db)):
-    updated = (
-        db.query(Orden)
-        .filter(Orden.id == orden_id, Orden.estado != "pagada")
-        .update({"estado": "entregada"})
-    )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Orden no encontrada"
-        )
-    db.commit()
-    return {"ok": True}
-
-
-@router.post("/{orden_id}/solicitar_cuenta")
-def pedir_cuenta(orden_id: int, db: Session = Depends(get_db)):
-    updated = (
-        db.query(Orden)
-        .filter(Orden.id == orden_id, Orden.estado != "pagada")
-        .update({"estado": "por_cobrar"})
-    )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Orden no encontrada"
-        )
-    db.commit()
-    return {"ok": True}
+This file is kept for reference only. Do not import or register this router.
+"""

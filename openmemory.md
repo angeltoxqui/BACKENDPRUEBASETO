@@ -398,6 +398,45 @@ Se registró esta decisión aquí según el flujo OpenMemory: actualizar `openme
 	- `PBI-0011` — Verificar DB Supabase y Cloud SQL construidas correctamente.
 	- `PBI-0012` — Crear instructivo de acceso a endpoints para el frontend.
 	- `PBI-0013` — Verificar DB y APIs con Supabase CLI y exportar OpenAPI.
+
+## Recent Update — 2026-02-08
+
+- **Resumen corto:** Se completó una modernización de la suite de tests para validar la integración con Supabase (Edge Functions + RPCs) y se añadió una suite E2E que cubre el flujo completo desde creación de superadmin hasta cobro y cierre de pedidos. Además se marcaron ~22 tests legacy como `# DEPRECADO` para facilitar su eliminación o migración posterior.
+
+- **Qué se hizo:**
+	- Nueva estructura de tests: `integration/` y `e2e/` con `conftest.py` específicos y fixtures que obtienen tokens desde Supabase local cuando está disponible.
+	- Helpers de tests centralizados en `backend/tests/utils/response_helpers.py` y refactor de `EdgeFunctionHelper` para compatibilidad con llamadas de clase.
+	- Documentación de tests actualizada en `docs/tests.md`.
+	- Añadido test E2E principal: `backend/tests/e2e/test_full_restaurant_flow.py`.
+	- Se añadieron guardas para que los tests de integración se salten cuando no haya un entorno Supabase configurado (`SB_LOCAL_*` env vars).
+
+- **Archivos editados/marcados (selección relevante):**
+	- `backend/tests/conftest.py`
+	- `backend/tests/integration/conftest.py`
+	- `backend/tests/integration/test_auth.py`
+	- `backend/tests/integration/test_products.py`
+	- `backend/tests/e2e/test_full_restaurant_flow.py`
+	- `backend/app/core/config.py` (ajustes de settings y carga perezosa)
+	- `backend/app/core/middleware/tenant.py` (TenantMiddleware ajustes)
+	- `backend/app/core/security/jwks.py` (JWKS cache/validación)
+	- Varios routers protectados: `backend/app/routers/protected/{inventory,products,tables,orders}.py`
+	- ~22 archivos de test legacy marcados con `# DEPRECADO` al inicio (listados en la sesión de trabajo).
+
+- **Decisiones registradas:**
+	- Mantener la estrategia `schema-per-tenant` y ejecutar la lógica de negocio a través de RPCs `SECURITY DEFINER` y Edge Functions cuando aplique.
+	- Deprecación total de modelos SQLAlchemy: backend ya no crea/usa modelos ORM para las tablas tenant-scoped.
+
+- **Plan corto (próximos pasos):**
+	1. Mover archivos marcados `# DEPRECADO` a `backend/tests/_deprecated/` (puede hacerse por el usuario o lo hago si lo autoriza).
+	2. Ejecutar la suite `pytest -m integration` en un entorno con `SB_LOCAL_*` configuradas y documentar fallos/pendientes.
+	3. Refactorizar los tests TODO (billing/auth edge functions) a los helpers y RPC patterns nuevos.
+	4. Añadir memoria (openmemory) por cada cambio de componente no trivial (RPCs, Edge Functions, tests E2E) — mantener sincronía con `openmemory/`.
+
+- **Notas operativas:**
+	- Asegurarse de que las variables de entorno `SB_LOCAL_URL`, `SB_LOCAL_ANON_KEY`, `SB_LOCAL_SERVICE_KEY`, y `TEST_DB_*` estén presentes antes de ejecutar integración/E2E.
+	- `manage.py test` acepta flags de pytest; se recomienda correr `manage.py test -m integration` en CI con el entorno Supabase.
+
+<!-- END recent update -->
 	- `PBI-0014` — Verificar con gcloud CLI y organizar DB para producción.
 	- `PBI-0015` — Incluir skills para el manejo de Cloud SQL (docs/skills).
 	- `PBI-0016` — Buscar un MCP para ayuda con Cloud SQL.

@@ -4,7 +4,6 @@ manejo especial de headers y tokens.
 """
 
 from typing import Dict
-import os
 import httpx
 from backend.app.core.config import get_settings
 
@@ -32,30 +31,23 @@ class SupabaseRequestManager:
     def _select_apikey(self, prefer_publishable: bool = True) -> str:
         """
         Selecciona la API key adecuada según el contexto.
-        Paramethers:
-            - prefer_publishable (bool): si es True, prefiere la clave publicable/anon.
-        Returns:
-            - str: la clave API seleccionada.
+        Usa effective_* properties de Settings (prioriza SB_LOCAL_* automatically).
         """
-        # Local overrides (dev helpers)
         if prefer_publishable:
-            local_pub = os.environ.get("SB_LOCAL_PUBLISHABLE_KEY")
-            if local_pub:
-                return local_pub
+            pub = getattr(self.settings, "SB_LOCAL_PUBLISHABLE_KEY", None)
+            if pub:
+                return pub
             pub = getattr(self.settings, "SUPABASE_PUBLISHABLE_KEY", None)
             if pub:
                 return pub
 
         # anon fallback
-        local_anon = os.environ.get("SB_LOCAL_ANON_KEY")
-        if local_anon:
-            return local_anon
-        anon = getattr(self.settings, "SUPABASE_ANON_KEY", None)
+        anon = self.settings.effective_anon_key
         if anon:
             return anon
 
         # last resort: service role (should only be used server-side)
-        svc = getattr(self.settings, "SUPABASE_SERVICE_ROLE_KEY", None)
+        svc = self.settings.effective_service_key
         if svc:
             return svc
 

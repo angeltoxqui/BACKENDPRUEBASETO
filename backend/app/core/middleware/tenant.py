@@ -2,6 +2,8 @@
 
 Setea `request.state.tenant_schema` y `request.state.tenant_id` cuando es posible.
 Si `TENANT_HOST_MAP_JSON` no está configurado, no impone resolución.
+
+Validación de tenant status vía Supabase client (tabla public.tenants).
 """
 
 from __future__ import annotations
@@ -10,12 +12,10 @@ import json
 import logging
 
 from fastapi import Request
-from sqlalchemy import text
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from backend.app.core.config import get_settings
-from deprecated.database import _get_master_engine
 
 
 class TenantMiddleware(BaseHTTPMiddleware):
@@ -25,12 +25,11 @@ class TenantMiddleware(BaseHTTPMiddleware):
     - Si el path es público (health/docs/openapi/superadmin), no aplica.
     - Si hay header `TENANT_HEADER`, lo usa como `tenant_schema`.
     - Si no hay header, intenta resolver por `Host` con `TENANT_HOST_MAP_JSON`.
-    - Si hay master DB, valida estado en `public.tenants`.
+    - Valida estado del tenant vía Supabase client (public.tenants).
     """
 
     def __init__(self, app):
         super().__init__(app)
-        # Do not call get_settings() at import time; load lazily in dispatch
         self._settings = None
         self._logger = logging.getLogger(__name__)
 
@@ -75,27 +74,33 @@ class TenantMiddleware(BaseHTTPMiddleware):
         return None
 
     def _validate_tenant_status(self, tenant_schema: str) -> tuple[bool, str | None]:
-        engine = _get_master_engine()
-        if engine is None:
-            return True, None
-        if engine.dialect.name == "sqlite":
-            return True, None
+        """Valida estado del tenant consultando public.tenants vía Supabase client.
+
+        Returns (is_valid, reason) donde reason puede ser 'not_found' o 'suspended'.
+        Si el cliente Supabase no está disponible, permite el request (fail-open para dev).
+        """
         try:
-            with engine.connect() as conn:
-                row = conn.execute(
-                    text(
-                        "SELECT status FROM public.tenants WHERE schema_name = :schema"
-                    ),
-                    {"schema": tenant_schema},
-                ).fetchone()
+            from backend.app.core.client.edge_client import get_supabase_client
+
+            client = get_supabase_client()
+            result = (
+                client.from_("tenants")
+                .select("status")
+                .eq("schema_name", tenant_schema)
+                .maybe_single()
+                .execute()
+            )
         except Exception as exc:
-            self._logger.warning("Tenant status validation skipped: %s", exc)
+            self._logger.warning(
+                "Tenant status validation skipped (Supabase unavailable): %s", exc
+            )
             return True, None
 
-        if row is None:
+        if result.data is None:
             return False, "not_found"
-        status = str(row[0]).lower()
-        if status == "suspended":
+
+        status_val = str(result.data.get("status", "")).lower()
+        if status_val == "suspended":
             return False, "suspended"
         return True, None
 

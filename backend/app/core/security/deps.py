@@ -2,7 +2,7 @@
 
 Este módulo expone:
 - `get_current_user`: valida el `Authorization: Bearer <token>` y devuelve los claims.
-- `get_current_superadmin`: valida que el usuario exista en `public.superadmins`.
+- `get_current_superadmin`: valida que el usuario exista en `public.superadmins` via Supabase.
 
 Las funciones delegan la verificación criptográfica a `decode_supabase_token`
 definida en `app.core.security.jwks`.
@@ -14,10 +14,6 @@ from typing import Any, Dict
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-
-from deprecated.database import get_master_db
-from backend.app.models.superadmin import SuperAdmin
-from sqlalchemy.orm import Session
 
 from .jwks import decode_supabase_token
 
@@ -45,11 +41,10 @@ def get_current_user(
 
 def get_current_superadmin(
     claims: Dict[str, Any] = Depends(get_current_user),
-    db: Session = Depends(get_master_db),
 ) -> Dict[str, Any]:
     """Dependency que asegura que el usuario es superadmin.
 
-    Valida contra `public.superadmins.user_id` usando el claim `sub` (UUID).
+    Valida contra `public.superadmins.user_id` usando Supabase client.
     Si no se encuentra o está inactivo, lanza 403.
     """
     candidate_sub = claims.get("sub")
@@ -60,17 +55,28 @@ def get_current_superadmin(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    admin = db.query(SuperAdmin).filter(SuperAdmin.user_id == candidate_sub).first()
-
-    if not admin:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "No es superadmin")
     try:
-        if not admin.is_active:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN, "Cuenta superadmin desactivada"
-            )
-    except AttributeError:
-        # Missing or renamed attribute: fail closed
+        from backend.app.core.client.edge_client import get_supabase_client
+
+        client = get_supabase_client()
+        result = (
+            client.from_("superadmins")
+            .select("user_id, is_active")
+            .eq("user_id", candidate_sub)
+            .maybe_single()
+            .execute()
+        )
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No se pudo validar superadmin (Supabase no disponible)",
+        )
+
+    if not result.data:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "No es superadmin")
+
+    is_active = result.data.get("is_active", True)
+    if not is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Cuenta superadmin desactivada")
 
     return claims

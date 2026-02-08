@@ -19,7 +19,13 @@ from backend.app.schemas.public.tenant_users import (
     AssignUserRequest,
 )
 
-router = APIRouter(prefix="/api/tenant-users", tags=["tenant-users"])
+router = APIRouter(prefix="/tenant-users", tags=["tenant-users"])
+
+
+@router.get("/")
+async def tenant_users_health():
+    """Health check for tenant-users module."""
+    return {"ok": True, "module": "tenant-users"}
 
 
 @router.get("/{tenant_id}/users/", response_model=List[TenantUserResponse])
@@ -80,19 +86,23 @@ async def assign_user_to_tenant(
     return data
 
 
-@router.delete("/{tenant_id}/users/{user_id}")
-async def remove_user_from_tenant(
-    tenant_id: str, user_id: str, current_user: dict = Depends(get_current_user)
+@router.patch("/{tenant_id}/users/{user_id}/status")
+async def update_user_status(
+    tenant_id: str,
+    user_id: str,
+    status_update: dict,
+    current_user: dict = Depends(get_current_user),
 ):
     """
-    Remueve un usuario de un tenant.
-    Proxy a Edge Function 'tenant_user_management'.
+    Update user status in a tenant (active/suspended).
+    Proxy to Edge Function 'tenant_user_management'.
     """
     payload = {
-        "action": "remove_user",
+        "action": "update_status",
         "tenant_id": tenant_id,
         "user_id": user_id,
-        "removed_by": current_user.get("user_id"),
+        "status": status_update.get("status"),
+        "updated_by": current_user.get("user_id"),
     }
 
     status_code, data = await call_edge_function("tenant_user_management", payload)
@@ -100,10 +110,10 @@ async def remove_user_from_tenant(
     if status_code != 200:
         raise HTTPException(
             status_code=status_code,
-            detail=data.get("error", "Error removing user from tenant"),
+            detail=data.get("error", "Error updating user status"),
         )
 
-    return {"message": "User removed successfully"}
+    return data
 
 
 @router.patch("/{tenant_id}/users/{user_id}/role")
