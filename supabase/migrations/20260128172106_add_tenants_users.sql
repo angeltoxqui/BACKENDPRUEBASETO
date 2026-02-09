@@ -9,6 +9,8 @@ CREATE TABLE public.tenant_users (
   user_id uuid NOT NULL,
   role text NOT NULL CHECK (role = ANY (ARRAY['owner'::text, 'admin'::text])),
   created_at timestamp with time zone NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_by uuid,
   CONSTRAINT tenant_users_pkey PRIMARY KEY (id),
   CONSTRAINT tenant_users_tenant_id_fkey
     FOREIGN KEY (tenant_id) REFERENCES public.tenants(tenant_id) ON DELETE CASCADE

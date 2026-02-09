@@ -10,14 +10,14 @@ class CreateStoreRequest(BaseModel):
     Request para crear una nueva tienda/tenant.
 
     Atributos:
-        tenant_id: Identificador único del tenant
+        tenant_id: Identificador opcional (numérico). Si no se provee, el sistema auto-asigna uno.
         name: Nombre de la tienda
         plan: Plan de suscripción
         owner_email: Email del propietario
         admin_name: Nombre del administrador inicial
     """
 
-    tenant_id: str
+    tenant_id: Optional[str] = None
     name: str
     plan: Literal["basic", "premium", "enterprise"] = "basic"
     owner_email: EmailStr

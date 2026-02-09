@@ -11,6 +11,8 @@ from typing import Any
 import httpx
 import pytest
 
+from backend.app.core.client.edge_client import get_supabase_client
+
 
 # ---------------------------------------------------------------------------
 # Low-level Supabase Auth helpers
@@ -109,3 +111,33 @@ def obtain_auth_session(
             "Content-Type": "application/json",
         },
     }
+
+
+def ensure_superadmin_seed(
+    session: dict[str, str], email_env: str = "TEST_SUPERADMIN_EMAIL"
+) -> None:
+    """Ensure there is a matching row in public.superadmins for this session.
+
+    This is test-only seed logic used by integration/e2e fixtures so that
+    the FastAPI dependency get_current_superadmin() can succeed when using
+    a Supabase-authenticated superadmin user.
+    """
+
+    user_id = session.get("user_id")
+    email = os.environ.get(email_env)
+    if not user_id or not email:
+        # Nothing to seed; let tests fail with a clear 403 if needed
+        return
+
+    try:
+        client = get_supabase_client()
+        # Idempotent upsert: if the row already exists it will be updated.
+        (
+            client.from_("superadmins")
+            .upsert({"user_id": user_id, "email": email, "is_active": True})
+            .execute()
+        )
+    except Exception:
+        # Do not make tests crash during fixture setup; the runtime
+        # 403 from get_current_superadmin() will still be visible.
+        return

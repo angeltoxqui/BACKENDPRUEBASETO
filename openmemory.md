@@ -8,6 +8,22 @@
 - Objetivo arquitectónico: multi‑tenant **schema-per-tenant** (p. ej. `tenant_000001`) con *switching* por request vía `search_path`.
 - Auth: JWT de Supabase (RS256/ES256) validado con JWKS (no secretos HS256 en producción).
 
+## [Implementation] Fixtures siembran superadmins en Supabase (2026-02-09)
+
+- **Contexto:** Las pruebas `integration` y `e2e` autenticaban contra Supabase pero no insertaban la fila correspondiente en `public.superadmins`, provocando `403 Operation requires superadmin privileges` al invocar `/api/v1/super-admin/*`.
+- **Cambio:** Las fixtures `superadmin_session` en `[backend/tests/integration/conftest.py](backend/tests/integration/conftest.py#L49-L80)` y `[backend/tests/e2e/conftest.py](backend/tests/e2e/conftest.py#L43-L80)` ahora invocan `ensure_superadmin_seed(session)` justo después de obtener el token.
+- **Resultado:** Cada sesión de prueba crea/actualiza de forma idempotente la fila `public.superadmins` usando la cuenta `TEST_SUPERADMIN_*`, evitando fallos 403 en `get_current_superadmin()`.
+- **Notas:** `ensure_superadmin_seed` usa el cliente Supabase Python; si las variables `TEST_SUPERADMIN_EMAIL/PASSWORD` faltan, las pruebas siguen marcándose como `skipped`. Mantener esta siembra para cualquier fixture nueva que reutilice `obtain_auth_session` como superadmin.
+- [2026-02-09] Se añadió `prepare_e2e_environment` en `[backend/tests/e2e/conftest.py](backend/tests/e2e/conftest.py#L68-L116)` controlado por `TEST_PREPARE_E2E`. Este fixture crea usuarios de Supabase para pruebas end-to-end (`TEST_E2E_OWNER_*`) solo cuando la bandera está activa, y los tests consumen el correo mediante el fixture `tenant_owner_email`.
+- [2026-02-09] Se creó la migración `supabase/migrations/20260209190000_add_tenant_users_unique_constraint.sql` que reemplaza el índice parcial `tenant_users_tenant_user_unique` por una constraint `UNIQUE(tenant_id, user_id)`; esto permite que `create_store_tenant()` use `ON CONFLICT (tenant_id, user_id)` sin lanzar `42P10`.
+
+## [Implementation] `get_current_superadmin` marca el rol en los claims (2026-02-09)
+
+- **Problema:** Aunque la dependencia confirmaba que el usuario existía en `public.superadmins`, `ensure_superadmin_context()` seguía lanzando 403 porque el claim `role` proveniente de Supabase es `authenticated` y nunca cambia.
+- **Cambio:** En `[backend/app/core/security/deps.py](backend/app/core/security/deps.py#L59-L97)` la función `get_current_superadmin()` ahora clona los claims y añade `role="superadmin"` junto con `is_superadmin=True` después de validar al usuario.
+- **Resultado:** Los routers que llaman `ensure_superadmin_context()` (por ejemplo `/api/v1/super-admin/stores`) reciben un `user` con el rol correcto y dejan de rechazar peticiones legítimas.
+- **Notas:** Esta bandera es puramente interna al backend; no altera el JWT de Supabase, solo el diccionario retornado por la dependencia.
+
 ## ARCHITECTURE CORRECTION: No SQLAlchemy Models (2026-02-06)
 
 **Decisión crítica:** Se deprecaron TODOS los modelos SQLAlchemy y `database.py`. La arquitectura correcta es:
@@ -1554,6 +1570,8 @@ Acción: revisar la `SKILL.md` y adaptar comandos si tu flujo de deploy usa otra
 	- `public.tenants.schema_name`: el hardening ya migró a `GENERATED ALWAYS ... STORED` para evitar `DEFAULT` con referencia a `tenant_id`.
 	- El backend contiene rutas/flows legacy para “superadmin local” (username/password_hash) que no matchean el modelo Supabase `public.superadmins` (uuid + email + is_active).
 	- El backend tiene una llamada RPC legacy a `create_store_tenant(name, plan, owner_email)` pero el baseline actual define la función con firma `(tenant_id, store_name, plan, owner_user_id, admin_name, actor_user_id)`.
+	- [2026-02-09] El endpoint `POST /api/v1/super-admin/stores` ya mapea el payload a la firma `p_name/p_owner_email/p_owner_name/p_plan/p_tenant_id/p_owner_user_id`, reemplazando las claves legacy (`tenant_id`, `actor_user_id`, etc.) para evitar el 404 de PostgREST.
+	- [2026-02-09] `tenant_id` en el request es ahora opcional: si no es numérico se ignora y Supabase auto-asigna el consecutivo, usando la respuesta real para los tests y clientes.
 
 - **Implicación de seguridad:** para un backend-only, es preferible restringir acceso PostgREST a tablas `public.*` (RLS estricto + grants mínimos) y usar RPC con `SECURITY DEFINER` para provisioning; evitar exponer `tenants/superadmins/tenant_users` a `anon/authenticated` salvo que el producto lo requiera.
 

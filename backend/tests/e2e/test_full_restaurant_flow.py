@@ -21,9 +21,11 @@ Required env vars:
   SB_LOCAL_URL, SB_LOCAL_SECRET_KEY, SB_LOCAL_ANON_KEY,
   TEST_SUPERADMIN_EMAIL, TEST_SUPERADMIN_PASSWORD,
   TEST_USER_EMAIL, TEST_USER_PASSWORD,
-  TEST_TENANT_ID
+    TEST_TENANT_ID,
+    TEST_PREPARE_E2E (optional), TEST_E2E_OWNER_EMAIL, TEST_E2E_OWNER_PASSWORD
 """
 
+import os
 import pytest
 import uuid
 
@@ -43,9 +45,20 @@ class TestFullRestaurantFlow:
 
     # ── Step 1: Store / Tenant ─────────────────────────────────────
 
-    def test_01_create_store(self, integration_client, superadmin_headers, flow_state):
+    def test_01_create_store(
+        self,
+        integration_client,
+        superadmin_headers,
+        flow_state,
+        tenant_owner_email,
+    ):
         """Superadmin creates a new store (tenant)."""
         tenant_id = f"e2e_store_{_RUN_ID}"
+        owner_email = (
+            tenant_owner_email
+            or os.environ.get("TEST_E2E_OWNER_EMAIL")
+            or f"e2e_{_RUN_ID}@test.com"
+        )
         r = integration_client.post(
             "/api/v1/super-admin/stores/",
             headers=superadmin_headers,
@@ -53,12 +66,16 @@ class TestFullRestaurantFlow:
                 "tenant_id": tenant_id,
                 "name": f"E2E Restaurant {_RUN_ID}",
                 "plan": "basic",
-                "owner_email": f"e2e_{_RUN_ID}@test.com",
+                "owner_email": owner_email,
                 "admin_name": "E2E Owner",
             },
         )
         if r.status_code in {201, 200}:
-            flow_state["store_tenant_id"] = tenant_id
+            payload = r.json()
+            created_tenant_id = payload.get("tenant_id")
+            flow_state["store_tenant_id"] = (
+                str(created_tenant_id) if created_tenant_id is not None else None
+            )
         elif r.status_code in {400, 409}:
             # Store may already exist from previous failed run — use main test tenant
             flow_state["store_tenant_id"] = None

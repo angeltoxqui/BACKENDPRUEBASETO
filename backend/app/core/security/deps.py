@@ -79,4 +79,8 @@ def get_current_superadmin(
     if not is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Cuenta superadmin desactivada")
 
+    # Marcar explícitamente el rol superadmin para validadores de contexto aguas arriba
+    claims = dict(claims)
+    claims["role"] = "superadmin"
+    claims["is_superadmin"] = True
     return claims

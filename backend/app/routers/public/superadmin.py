@@ -81,14 +81,25 @@ async def create_store(
     ensure_superadmin_context(current_user, request)
 
     try:
+        # Determinar si el tenant_id solicitado es numérico; si no, dejar que Supabase lo auto-asigne
+        numeric_tenant_id = None
+        if store_data.tenant_id:
+            try:
+                numeric_tenant_id = int(store_data.tenant_id)
+            except (TypeError, ValueError):
+                logger.warning(
+                    "Ignoring non-numeric tenant_id '%s'; Supabase will auto-assign",
+                    store_data.tenant_id,
+                )
+
         # Llamar al RPC de provisioning
         rpc_params = {
-            "tenant_id": store_data.tenant_id,
-            "name": store_data.name,
-            "plan": store_data.plan,
-            "owner_email": store_data.owner_email,
-            "admin_name": store_data.admin_name,
-            "actor_user_id": current_user.get("user_id"),
+            "p_name": store_data.name,
+            "p_owner_email": store_data.owner_email,
+            "p_owner_name": store_data.admin_name,
+            "p_plan": store_data.plan,
+            "p_tenant_id": numeric_tenant_id,
+            "p_owner_user_id": None,
         }
 
         status_code, result = await call_rpc_function("create_store_tenant", rpc_params)
@@ -99,18 +110,31 @@ async def create_store(
                 detail=result.get("error", "Error creating store"),
             )
 
-        # Log successful store creation
+        # Usar la respuesta del RPC para exponer la metadata real del tenant
+        store_payload = result if isinstance(result, dict) else {}
+        tenant_id = store_payload.get("tenant_id") or numeric_tenant_id
+        schema_name = store_payload.get("schema_name")
+        if not schema_name and tenant_id is not None:
+            schema_name = f"tenant_{str(tenant_id).zfill(6)}"
+
         logger.info(
-            f"Store created: {store_data.tenant_id} by superadmin {current_user.get('user_id')}"
+            "Store created: %s by superadmin %s",
+            tenant_id or store_data.tenant_id,
+            current_user.get("user_id"),
         )
 
         return {
-            "tenant_id": store_data.tenant_id,
-            "schema_name": f"tenant_{store_data.tenant_id.replace('tenant_', '')}",
-            "name": store_data.name,
-            "plan": store_data.plan,
-            "status": "active",
+            "tenant_id": str(tenant_id)
+            if tenant_id is not None
+            else store_data.tenant_id,
+            "schema_name": schema_name,
+            "name": store_payload.get("name", store_data.name),
+            "plan": store_payload.get("plan", store_data.plan),
+            "status": store_payload.get("status", "active"),
+            "created_at": store_payload.get("created_at"),
             "created_by": current_user.get("user_id"),
+            "admin_name": store_data.admin_name,
+            "admin_email": store_data.owner_email,
         }
 
     except Exception as e:

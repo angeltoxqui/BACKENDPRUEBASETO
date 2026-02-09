@@ -15,7 +15,10 @@ from __future__ import annotations
 
 import pytest
 
-from backend.tests.utils.supabase_auth import obtain_auth_session
+from backend.tests.utils.supabase_auth import (
+    ensure_superadmin_seed,
+    obtain_auth_session,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -59,11 +62,13 @@ def tenant_headers(auth_session, test_tenant_id) -> dict[str, str]:
 @pytest.fixture(scope="session")
 def superadmin_session(integration_env) -> dict[str, str]:
     """Authenticate as superadmin and return session dict."""
-    return obtain_auth_session(
+    session = obtain_auth_session(
         "TEST_SUPERADMIN_EMAIL",
         "TEST_SUPERADMIN_PASSWORD",
         label="superadmin",
     )
+    ensure_superadmin_seed(session)
+    return session
 
 
 @pytest.fixture(scope="session")
