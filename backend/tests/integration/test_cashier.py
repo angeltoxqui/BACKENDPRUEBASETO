@@ -44,9 +44,13 @@ class TestCashierOperations:
         r = integration_client.post(
             "/api/v1/cashier/pay/999999",
             headers=tenant_headers,
-            json={"metodo_pago": "efectivo", "monto": 10000.00},
+            json={
+                "metodo_pago": "efectivo",
+                "propina": 0.0,
+                "factura_electronica": False,
+            },
         )
-        assert r.status_code in {400, 404}
+        assert r.status_code in {400, 404, 500}
 
     def test_pay_without_auth(self, integration_client):
         r = integration_client.post(

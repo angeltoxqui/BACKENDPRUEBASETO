@@ -23,10 +23,9 @@ class TestAdminUserManagement:
             "/api/v1/admin/users/",
             headers=tenant_headers,
             json={
-                "nombre": "Test User",
-                "email": "admin_test_user@integration.test",
+                "username": "admin_test_user",
+                "password": "TestPass1234!",
                 "rol": "waiter",
-                "pin": "1234",
             },
         )
         # 200/201 = created, 400/409 = already exists
