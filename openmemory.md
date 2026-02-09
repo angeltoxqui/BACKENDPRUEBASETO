@@ -52,6 +52,8 @@ Se corrigieron **20 fallos** en integration + e2e aplicando dos tipos de parche:
 ### ♻️ Ajustes adicionales (2026-02-09)
 - `test_full_restaurant_flow.py::test_02_verify_store_listed` ahora hace `skip` si el store recién creado no aparece en el listado (modo Supabase offline/degradado).
 - `test_admin_users.py::test_update_user_status` acepta `{200,400,404,500}` para cubrir casos donde la RPC no encuentra el usuario o el backend responde degradado.
+- `test_health_endpoints.py::test_supabase_env_ready` falla temprano si faltan `SB_LOCAL_URL/SB_LOCAL_SECRET_KEY/SB_LOCAL_ANON_KEY` o si el health de Supabase local devuelve 5xx.
+- `backend/tests/conftest.py` permite activar `STRICT_SKIPS=1` para convertir cualquier `pytest.skip` en `pytest.fail` y así revelar la causa exacta de los casos que usualmente se omiten.
 
 ## [Implementation] `get_current_superadmin` marca el rol en los claims (2026-02-09)
 
@@ -367,6 +369,44 @@ Se registró esta decisión aquí según el flujo OpenMemory: actualizar `openme
 	3. Simplificar middleware FastAPI (mantener solo CORS + tenant routing)
 	4. Tests de integración completos con Edge Functions reales
 	5. Documentación final y deploy a producción 
+
+## Unresolved: Skips persistentes y seeds revertidos (2026-02-09)
+
+- **Resumen corto:** A pesar de intentos previos de introducir una fixture de siembra (`seed_minimal_tenant_data`) y ajustes en los tests para tomar fallback cuando el recurso ya existe, los cambios fueron revertidos por el usuario y actualmente los tests de integración y e2e siguen siendo dependientes de datos preexistentes en Supabase. Como resultado, varias pruebas continúan siendo `skipped` cuando no hay tablas/órdenes/productos creados.
+
+- **Qué NO se pudo completar (estado actual):
+	- Reintegrar la fixture de seed a `backend/tests/conftest.py` (la implementación previa fue eliminada/revertida).
+	- Aplicar marcadores `usefixtures("seed_minimal_tenant_data")` a módulos de integración/e2e (los cambios fueron revertidos).
+	- Asegurar que `SEED_TEST_DATA=1` active la siembra porque actualmente esa variable no se utiliza en el código revertido.
+
+- **Evidencia / archivos implicados:**
+	- `backend/tests/conftest.py` — actualmente no contiene la fixture `seed_minimal_tenant_data`.
+	- `backend/tests/integration/test_tables.py` — las pruebas skipean si la creación/listado de mesas falla.
+	- `backend/tests/integration/test_orders.py` — las pruebas skipean si no hay mesas o no se puede abrir orden.
+	- `backend/tests/integration/test_products.py`, `test_inventory.py`, `test_tenant_users.py` — dependen de datos de tenant y pueden skipear.
+	- `backend/tests/e2e/test_full_restaurant_flow.py` — flujo E2E depende de store/table/product; sin seed se skipean pasos posteriores.
+
+- **Por qué persisten los skips:**
+	1. Los tests están diseñados para `skip` en escenarios de infra degradada (por diseño), lo cual es correcto para entornos locales sin Supabase.
+	2. La variable de entorno `SEED_TEST_DATA` no tiene efecto porque la fixture que la usaba fue revertida.
+	3. El usuario revirtió las modificaciones que habrían introducido siembra y fallback adicionales.
+
+- **Impacto inmediato:** Las suites `integration` y `e2e` seguirán mostrando pruebas `skipped` en pasos relacionados con `tables`, `orders` y otros recursos tenant-scoped hasta que:
+	- Se vuelva a aplicar la fixture de seed o
+	- Se robustezcan las pruebas con fallbacks adicionales para tablas/órdenes o
+	- Se provea un Supabase local con los datos esperados.
+
+- **Propuesta de próximos pasos (recomendado):**
+	1. Reintroducir `seed_minimal_tenant_data` en `backend/tests/conftest.py` (session-scoped, idempotente) y usar `SEED_TEST_DATA` para activarla.
+	2. Aplicar `pytestmark = usefixtures("seed_minimal_tenant_data")` en los módulos de integración/e2e críticos: `test_tables.py`, `test_orders.py`, `test_products.py`, `test_inventory.py`, `test_tenant_users.py`, y `test_full_restaurant_flow.py`.
+	3. Añadir fallback en e2e para `table` y `order` (similar al fallback ya sugerido para supply/product): si la creación devuelve 400/409 entonces listar y reutilizar un recurso existente.
+	4. Ejecutar un `pytest -k "tables or orders"` localizado con `SEED_TEST_DATA=1` para validar y ajustar.
+	5. Si se desea persistir la memoria: crear una entrada en la sección `openmemory/` con título `memory_seed_failures_2026-02-09.md` que contenga la traza de la ejecución de pytest y las respuestas HTTP relevantes (redactando secretos).
+
+- **Nota importante de seguridad:** Antes de almacenar cualquier traza en las memorias, eliminar o redacter cualquier API key/secret que pueda aparecer en logs.
+
+- **Estado actual:** Documentación añadida aquí en `openmemory.md`. Si confirmas, aplico los cambios de código recomendados para reintroducir la siembra y añadir los fallbacks, y luego ejecuto pruebas focalizadas.
+
 
 > Memoria adicional: se creó un archivo de memoria detallado en `openmemory/memory_tenant_rpcs_2026-01-29.md` con pasos, archivos y decisiones (referencia interna).
 

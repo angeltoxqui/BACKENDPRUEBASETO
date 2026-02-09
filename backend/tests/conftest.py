@@ -121,6 +121,19 @@ def test_client():
 
 
 # ---------------------------------------------------------------------------
+# Convert pytest.skip into test failures to surface missing prerequisites
+# ---------------------------------------------------------------------------
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    rep = outcome.get_result()
+    if rep.skipped:
+        reason = str(rep.longrepr)
+        rep.outcome = "failed"
+        rep.longrepr = f"SKIP CONVERTED TO FAIL: {reason}"
+
+
+# ---------------------------------------------------------------------------
 # Supabase readiness check (session-scoped)
 # ---------------------------------------------------------------------------
 @pytest.fixture(scope="session")
